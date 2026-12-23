@@ -1,293 +1,345 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useRef, useEffect } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useAuth } from "@/hooks/useAuth";
-import { storage } from "@/utils/storage";
+import { useDemoData } from "@/context/DemoDataContext";
+import { useToast } from "@/context/ToastContext";
+import BrandLogo from "@/components/ui/BrandLogo";
 import ConfirmationModal from "@/components/common/ConfirmationModal";
 import {
   LayoutDashboard,
-  Users,
+  Building2,
   KeyRound,
   CreditCard,
+  LifeBuoy,
+  UsersRound,
   Settings,
   ShieldCheck,
-  Bell,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Menu,
+  X,
   LogOut,
   ChevronDown,
-  Layers,
+  ExternalLink,
+  RotateCcw,
 } from "lucide-react";
 
-export default function SuperAdminLayout({
-  children,
-  breadcrumb = "Dashboard > Overview",
-  tenantCount = 1248,
-}) {
-  const pathname = usePathname();
+export default function SuperAdminLayout({ children, breadcrumb = "Super Admin" }) {
+  const pathname = usePathname() || "/super-admin/dashboard";
   const router = useRouter();
-  const { user, logout } = useAuth();
-  const [showProfileMenu, setShowProfileMenu] = useState(false);
-  const [isSignoutModalOpen, setIsSignoutModalOpen] = useState(false);
-  const [isSigningOut, setIsSigningOut] = useState(false);
+  const { user, logout, switchDemoPortal } = useAuth();
+  const { tenants, tickets, resetDemoData } = useDemoData();
+  const { toast } = useToast();
 
-  // Role check guard: If role is not super_admin, redirect to /login
+  const [collapsed, setCollapsed] = useState(false);
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [logoutOpen, setLogoutOpen] = useState(false);
+  const profileRef = useRef(null);
+
   useEffect(() => {
-    if (typeof window === "undefined") return;
-    const storedUser = user || storage.getUser();
-    if (!storedUser) {
-      router.replace("/login");
-      return;
-    }
-    const roleStr = String(storedUser?.role || "")
-      .toLowerCase()
-      .trim()
-      .replace(/_/g, "-");
-    const isSuperAdmin =
-      roleStr === "super-admin" ||
-      roleStr === "superadmin" ||
-      roleStr === "super_admin" ||
-      Boolean(storedUser?.isSuperAdmin);
+    const h = (e) => {
+      if (profileRef.current && !profileRef.current.contains(e.target)) {
+        setProfileOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", h);
+    return () => document.removeEventListener("mousedown", h);
+  }, []);
 
-    if (!isSuperAdmin) {
-      router.replace("/login");
-    }
-  }, [user, router]);
+  const openTicketCount = tickets.filter((t) => t.status !== "Solved").length;
+  const displayName = user?.name || "Vikram Rathore";
+  const displayEmail = user?.email || "superadmin@crmsoftware.demo";
+  const initials = displayName
+    .split(" ")
+    .map((p) => p[0])
+    .join("")
+    .slice(0, 2)
+    .toUpperCase();
 
-  const handleSignoutClick = () => {
-    setShowProfileMenu(false);
-    setIsSignoutModalOpen(true);
-  };
+  const sections = [
+    {
+      heading: "Platform",
+      items: [
+        { name: "Dashboard", href: "/super-admin/dashboard", icon: LayoutDashboard },
+        { name: "Client Companies", href: "/super-admin/tenants", icon: Building2, badge: tenants.length },
+        { name: "Feature Licensing", href: "/super-admin/licensing", icon: KeyRound },
+        { name: "Billing & Invoices", href: "/super-admin/billing", icon: CreditCard },
+        { name: "Client Support", href: "/super-admin/support", icon: LifeBuoy, badge: openTicketCount || undefined },
+        { name: "Internal Team", href: "/super-admin/team", icon: UsersRound },
+      ],
+    },
+    {
+      heading: "System",
+      items: [
+        { name: "Global Settings", href: "/super-admin/settings", icon: Settings },
+        { name: "Security & Audit", href: "/super-admin/security", icon: ShieldCheck },
+      ],
+    },
+  ];
 
-  const confirmLogout = () => {
-    setIsSigningOut(true);
-    setTimeout(() => {
-      logout();
-      router.push("/login");
-    }, 400);
-  };
-
-  const navItems = {
-    platform: [
-      {
-        name: "Dashboard",
-        href: "/super-admin/dashboard",
-        icon: LayoutDashboard,
-      },
-      {
-        name: "Tenants",
-        href: "/super-admin/tenants",
-        icon: Users,
-        badge: tenantCount,
-      },
-      {
-        name: "Feature Licensing",
-        href: "/super-admin/licensing",
-        icon: KeyRound,
-      },
-      {
-        name: "Billing & Invoices",
-        href: "/super-admin/billing",
-        icon: CreditCard,
-      },
-    ],
-    system: [
-      {
-        name: "Global Settings",
-        href: "/super-admin/settings",
-        icon: Settings,
-      },
-      {
-        name: "Security & Audit",
-        href: "/super-admin/security",
-        icon: ShieldCheck,
-      },
-    ],
+  const renderLinks = (isMobile = false) => {
+    const rail = collapsed && !isMobile;
+    return (
+      <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-5">
+        {sections.map((section) => (
+          <div key={section.heading}>
+            {!rail && (
+              <p className="px-3 mb-2 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                {section.heading}
+              </p>
+            )}
+            <div className="space-y-1">
+              {section.items.map((item) => {
+                const Icon = item.icon;
+                const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    onClick={() => isMobile && setMobileOpen(false)}
+                    title={rail ? item.name : undefined}
+                    className={`group flex items-center ${
+                      rail ? "justify-center px-0" : "justify-between px-3"
+                    } py-2.5 rounded-xl text-[13px] font-medium transition-all ${
+                      active
+                        ? "bg-blue-600 text-white shadow-sm shadow-blue-600/25 font-semibold"
+                        : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                    }`}
+                  >
+                    <span className="flex items-center gap-3 min-w-0">
+                      <Icon
+                        className={`h-[18px] w-[18px] shrink-0 ${
+                          active ? "text-white" : "text-slate-500 group-hover:text-blue-600"
+                        }`}
+                      />
+                      {!rail && <span className="truncate">{item.name}</span>}
+                    </span>
+                    {!rail && item.badge !== undefined && (
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                          active ? "bg-white/20 text-white" : "bg-blue-50 text-blue-700"
+                        }`}
+                      >
+                        {item.badge}
+                      </span>
+                    )}
+                  </Link>
+                );
+              })}
+            </div>
+          </div>
+        ))}
+      </nav>
+    );
   };
 
   return (
-    <div className="min-h-screen w-full flex bg-[#F8FAFC]">
-      {/* Sidebar */}
-      <aside className="w-64 bg-[#0F172A] text-slate-300 flex flex-col justify-between shrink-0 min-h-screen sticky top-0 h-screen z-30 border-r border-slate-800">
-        <div>
-          {/* Logo Brand Header */}
-          <div className="h-16 flex items-center gap-3 px-6 border-b border-slate-800/80">
-            <div className="h-8 w-8 rounded-lg bg-amber-500 flex items-center justify-center text-slate-950 font-black shadow-md shadow-amber-500/20">
-              <Layers className="h-5 w-5 stroke-[2.5]" />
-            </div>
-            <span className="text-lg font-extrabold text-white tracking-tight">
-              NexaCRM
-            </span>
-          </div>
-
-          {/* Navigation Items */}
-          <div className="px-4 py-6 space-y-6">
-            {/* PLATFORM Section */}
-            <div>
-              <div className="px-3 text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2">
-                Platform
-              </div>
-              <nav className="space-y-1">
-                {navItems.platform.map((item) => {
-                  const Icon = item.icon;
-                  const isActive = pathname === item.href;
-                  return (
-                    <Link
-                      key={item.href}
-                      href={item.href}
-                      className={`flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-all ${
-                        isActive
-                          ? "bg-slate-800 text-white font-bold shadow-sm"
-                          : "text-slate-400 hover:text-slate-200 hover:bg-slate-800/50"
-                      }`}
-                    >
-                      <div className="flex items-center gap-3">
-                        <Icon
-                          className={`h-4 w-4 ${isActive ? "text-amber-400" : "text-slate-400"}`}
-                        />
-                        <span>{item.name}</span>
-                      </div>
-                      {item.badge !== undefined && (
-                        <span
-                          className={`px-2 py-0.5 text-[10px] font-bold rounded-md ${
-                            isActive
-                              ? "bg-slate-700 text-slate-200"
-                              : "bg-slate-800/80 text-slate-400"
-                          }`}
-                        >
-                          {item.badge.toLocaleString()}
-                        </span>
-                      )}
-                    </Link>
-                  );
-                })}
-              </nav>
-            </div>
-
-            {/* SYSTEM Section */}
-            <div>
-              <div className="px-3 text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2">
-                System
-              </div>
-              <nav className="space-y-1">
-                {navItems.system.map((item) => {
-                  const Icon = item.icon;
-                  const isActive = pathname === item.href;
-                  return (
-                    <Link
-                      key={item.href}
-                      href={item.href}
-                      className={`flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-all ${
-                        isActive
-                          ? "bg-slate-800 text-white font-bold"
-                          : "text-slate-400 hover:text-slate-200 hover:bg-slate-800/50"
-                      }`}
-                    >
-                      <Icon
-                        className={`h-4 w-4 ${isActive ? "text-amber-400" : "text-slate-400"}`}
-                      />
-                      <span>{item.name}</span>
-                    </Link>
-                  );
-                })}
-              </nav>
-            </div>
-          </div>
+    <div className="min-h-screen w-full flex bg-[#F8FAFC] text-slate-900">
+      {/* Desktop Sidebar */}
+      <aside
+        className={`hidden lg:flex flex-col bg-white border-r border-slate-200/90 sticky top-0 h-screen shrink-0 transition-all duration-200 z-30 ${
+          collapsed ? "w-[74px]" : "w-[258px]"
+        }`}
+      >
+        <div
+          className={`h-16 border-b border-slate-100 flex items-center shrink-0 ${
+            collapsed ? "justify-center px-2" : "px-5"
+          }`}
+        >
+          <Link href="/super-admin/dashboard">
+            <BrandLogo compact={collapsed} subtitle="Super Admin Console" />
+          </Link>
         </div>
 
-        {/* User Profile Footer in Sidebar */}
-        <div className="p-4 border-t border-slate-800/80 relative">
-          <button
-            onClick={() => setShowProfileMenu(!showProfileMenu)}
-            className="w-full flex items-center justify-between p-2 rounded-xl hover:bg-slate-800/60 transition-colors text-left cursor-pointer"
-          >
-            <div className="flex items-center gap-3 overflow-hidden">
-              <div className="h-9 w-9 rounded-full bg-slate-700 border border-slate-600 flex items-center justify-center font-bold text-xs text-white shrink-0">
-                {user?.name ? user.name.substring(0, 2).toUpperCase() : "PN"}
-              </div>
-              <div className="truncate">
-                <p className="text-xs font-bold text-white truncate">
-                  {user?.name || "Priya Nair"}
-                </p>
-                <p className="text-[10px] text-slate-400 truncate">
-                  Super Admin
-                </p>
-              </div>
-            </div>
-            <ChevronDown className="h-4 w-4 text-slate-400 shrink-0" />
-          </button>
+        {renderLinks(false)}
 
-          {/* Profile Dropdown */}
-          {showProfileMenu && (
-            <div className="absolute bottom-16 left-4 right-4 bg-slate-800 border border-slate-700 rounded-2xl shadow-xl p-2 z-50 animate-in fade-in zoom-in-95">
-              <button
-                onClick={handleSignoutClick}
-                className="w-full flex items-center gap-2 px-3 py-2 text-xs font-semibold text-red-400 hover:bg-slate-700/60 rounded-xl transition-colors cursor-pointer"
-              >
-                <LogOut className="h-4 w-4" />
-                <span>Sign Out</span>
-              </button>
-            </div>
+        <div className="p-3 border-t border-slate-100 space-y-1.5 shrink-0">
+          {!collapsed && (
+            <button
+              type="button"
+              onClick={() => {
+                const dest = switchDemoPortal("client");
+                toast.info("Opened Client Admin CRM view (demo).");
+                router.push(dest);
+              }}
+              className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-semibold transition-colors cursor-pointer"
+            >
+              <ExternalLink className="h-3.5 w-3.5" />
+              <span>Open Client CRM</span>
+            </button>
           )}
+          <button
+            type="button"
+            onClick={() => setCollapsed((v) => !v)}
+            className={`w-full flex items-center ${
+              collapsed ? "justify-center" : "gap-2.5 px-3"
+            } py-2 rounded-xl text-xs font-semibold text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition-colors cursor-pointer`}
+          >
+            {collapsed ? (
+              <PanelLeftOpen className="h-4 w-4" />
+            ) : (
+              <>
+                <PanelLeftClose className="h-4 w-4" />
+                <span>Collapse Sidebar</span>
+              </>
+            )}
+          </button>
         </div>
       </aside>
 
-      {/* Main Content Area */}
+      {/* Mobile Sidebar */}
+      {mobileOpen && (
+        <div className="fixed inset-0 z-50 lg:hidden flex">
+          <div className="absolute inset-0 bg-slate-900/50 backdrop-blur-[2px]" onClick={() => setMobileOpen(false)} />
+          <aside className="relative w-[272px] max-w-[85vw] bg-white h-full shadow-2xl flex flex-col">
+            <div className="h-16 px-4 border-b border-slate-100 flex items-center justify-between">
+              <BrandLogo subtitle="Super Admin Console" />
+              <button type="button" onClick={() => setMobileOpen(false)} className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100">
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            {renderLinks(true)}
+            <div className="p-3 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => {
+                  const dest = switchDemoPortal("client");
+                  setMobileOpen(false);
+                  router.push(dest);
+                }}
+                className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-xl bg-blue-50 text-blue-700 text-xs font-semibold"
+              >
+                <ExternalLink className="h-3.5 w-3.5" />
+                <span>Open Client CRM</span>
+              </button>
+            </div>
+          </aside>
+        </div>
+      )}
+
+      {/* Main Column */}
       <div className="flex-1 flex flex-col min-w-0">
-        {/* Top Navigation Bar */}
-        <header className="h-16 bg-white border-b border-slate-200 px-6 flex items-center justify-between sticky top-0 z-20">
-          {/* Breadcrumb Path */}
-          <div className="text-xs font-semibold text-slate-500">
-            {breadcrumb}
+        <header className="h-16 bg-white/95 backdrop-blur-sm border-b border-slate-200/90 px-4 sm:px-6 flex items-center justify-between gap-3 sticky top-0 z-20">
+          <div className="flex items-center gap-3 min-w-0">
+            <button
+              type="button"
+              onClick={() => setMobileOpen(true)}
+              className="lg:hidden p-2 rounded-xl text-slate-600 hover:bg-slate-100"
+            >
+              <Menu className="h-5 w-5" />
+            </button>
+            <div className="min-w-0">
+              <p className="text-xs font-semibold text-slate-500 truncate">{breadcrumb}</p>
+            </div>
           </div>
 
-          {/* Right Header Actions */}
-          <div className="flex items-center gap-4">
-            {/* API Status Pill */}
-            <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-50 border border-emerald-200 text-[11px] font-bold text-emerald-700">
-              <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
-              <span>API: 99.98% Operational</span>
-            </div>
+          <div className="flex items-center gap-2.5 shrink-0">
+            <span className="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-[10px] font-semibold text-emerald-700">
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+              Platform Healthy · 99.98%
+            </span>
 
-            {/* Notification Bell */}
-            <button className="relative p-2 text-slate-400 hover:text-slate-600 transition-colors">
-              <Bell className="h-5 w-5" />
-              <span className="absolute top-1.5 right-1.5 h-4 w-4 rounded-full bg-red-500 text-white text-[9px] font-extrabold flex items-center justify-center border-2 border-white">
-                3
-              </span>
-            </button>
+            <div className="relative pl-2 border-l border-slate-200" ref={profileRef}>
+              <button
+                type="button"
+                onClick={() => setProfileOpen((v) => !v)}
+                className="flex items-center gap-2.5 py-1 px-1.5 rounded-xl hover:bg-slate-100 cursor-pointer"
+              >
+                <div className="h-8 w-8 rounded-full bg-slate-900 text-white font-bold text-xs flex items-center justify-center">
+                  {initials}
+                </div>
+                <div className="hidden sm:block text-left leading-tight">
+                  <p className="text-xs font-semibold text-slate-900 flex items-center gap-1">
+                    <span>{displayName}</span>
+                    <ChevronDown className="h-3.5 w-3.5 text-slate-400" />
+                  </p>
+                  <p className="text-[10px] text-blue-600 font-semibold">Super Admin</p>
+                </div>
+              </button>
 
-            {/* User Profile Pill */}
-            <div className="flex items-center gap-3 pl-3 border-l border-slate-200">
-              <div className="text-right hidden sm:block">
-                <p className="text-xs font-bold text-slate-800">
-                  {user?.name || "Priya Nair"}
-                </p>
-                <p className="text-[10px] text-slate-400">
-                  {user?.email || "admin@nexacrm.io"}
-                </p>
-              </div>
-              <div className="h-9 w-9 rounded-full bg-slate-900 text-white font-bold text-xs flex items-center justify-center border border-slate-200">
-                {user?.name ? user.name.substring(0, 2).toUpperCase() : "PN"}
-              </div>
+              {profileOpen && (
+                <div className="absolute right-0 mt-2 w-56 bg-white border border-slate-200 rounded-2xl shadow-xl p-1.5 z-50">
+                  <div className="px-3 py-2 border-b border-slate-100 mb-1">
+                    <p className="text-xs font-bold text-slate-900">{displayName}</p>
+                    <p className="text-[11px] text-slate-500 truncate">{displayEmail}</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const dest = switchDemoPortal("client");
+                      setProfileOpen(false);
+                      router.push(dest);
+                    }}
+                    className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-blue-700 hover:bg-blue-50 cursor-pointer"
+                  >
+                    <ExternalLink className="h-4 w-4" />
+                    <span>Open Client CRM</span>
+                  </button>
+                  <Link
+                    href="/super-admin/settings"
+                    onClick={() => setProfileOpen(false)}
+                    className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-slate-700 hover:bg-slate-50"
+                  >
+                    <Settings className="h-4 w-4 text-slate-400" />
+                    <span>Global Settings</span>
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      resetDemoData();
+                      setProfileOpen(false);
+                      toast.success("Demo data reset to defaults.");
+                    }}
+                    className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+                  >
+                    <RotateCcw className="h-4 w-4 text-slate-400" />
+                    <span>Reset Demo Data</span>
+                  </button>
+                  <div className="border-t border-slate-100 mt-1 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setProfileOpen(false);
+                        setLogoutOpen(true);
+                      }}
+                      className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-rose-600 hover:bg-rose-50 cursor-pointer"
+                    >
+                      <LogOut className="h-4 w-4" />
+                      <span>Logout</span>
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         </header>
 
-        {/* Page Content Body */}
-        <main className="p-6 sm:p-8 flex-1">{children}</main>
+        <main className="flex-1 p-4 sm:p-6 max-w-[1600px] w-full mx-auto">
+          {children}
+        </main>
+
+        <footer className="px-4 sm:px-6 py-3 border-t border-slate-200/70 bg-white/60 text-[11px] text-slate-400 flex flex-col sm:flex-row items-center justify-between gap-2">
+          <span>© 2026 CRM Software · Super Admin Console</span>
+          <span>Frontend-only demo · Manage client companies locally</span>
+        </footer>
       </div>
 
-      {/* Sign Out Confirmation Modal */}
       <ConfirmationModal
-        isOpen={isSignoutModalOpen}
-        onClose={() => setIsSignoutModalOpen(false)}
-        onConfirm={confirmLogout}
-        title="Sign Out of NexaCRM"
-        message="Are you sure you want to sign out of your Super Admin account?"
-        confirmText="Yes, Sign Out"
+        isOpen={logoutOpen}
+        onClose={() => setLogoutOpen(false)}
+        onConfirm={() => {
+          logout();
+          setLogoutOpen(false);
+          router.push("/login?portal=super-admin");
+        }}
+        title="Sign Out of Super Admin"
+        message="Are you sure you want to sign out of the Super Admin console?"
+        confirmText="Logout"
         variant="danger"
-        isLoading={isSigningOut}
       />
     </div>
   );

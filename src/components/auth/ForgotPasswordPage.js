@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { authService } from "@/services/auth.service";
+import BrandLogo from "@/components/ui/BrandLogo";
 import {
   Mail,
   ArrowLeft,
@@ -19,158 +19,151 @@ export default function ForgotPasswordPage({
   const [email, setEmail] = useState("");
   const [isSubmitted, setIsSubmitted] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
-  const [responseMessage, setResponseMessage] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setErrorMessage("");
-    setResponseMessage("");
-
-    if (!email) {
+    const trimmed = email.trim();
+    if (!trimmed) {
       setErrorMessage("Please enter your registered email address.");
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
+      setErrorMessage("Please enter a valid email address.");
       return;
     }
 
     setIsLoading(true);
-
-    try {
-      const result = await authService.forgotPassword({ email });
-
-      if (result.success) {
-        setResponseMessage(
-          result.message ||
-            "If that email exists, a password reset link has been dispatched."
-        );
-        setIsSubmitted(true);
-      } else {
-        setErrorMessage(
-          result.error || "Failed to process request. Please try again."
-        );
-      }
-    } catch (err) {
-      setErrorMessage("An unexpected error occurred. Please try again.");
-    } finally {
-      setIsLoading(false);
-    }
+    await new Promise((r) => setTimeout(r, 600));
+    setIsLoading(false);
+    setIsSubmitted(true);
   };
 
   return (
-    <div className="w-full max-w-md mx-auto my-auto p-4 sm:p-6">
-      <div className="rounded-3xl p-6 sm:p-8 lg:p-10 flex flex-col justify-center bg-brand-card shadow-2xl border border-primary/20">
-        <div className="w-full space-y-6">
-          {/* Back link */}
+    <div className="w-full space-y-6">
+        <div className="flex flex-col items-center lg:items-start text-center lg:text-left space-y-3">
+          <div className="lg:hidden">
+            <BrandLogo subtitle="Password Recovery" />
+          </div>
           <div>
-            {onSwitchToLogin ? (
-              <button
-                onClick={onSwitchToLogin}
-                className="inline-flex items-center gap-2 text-xs font-bold text-primary hover:underline transition-colors mb-4"
+            <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
+              Forgot Password?
+            </h1>
+            <p className="text-xs sm:text-sm text-slate-500 mt-1">
+              Enter your registered email to receive recovery instructions
+            </p>
+          </div>
+        </div>
+
+        {errorMessage && (
+          <div className="flex items-start gap-2.5 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
+            <AlertCircle className="h-4 w-4 text-rose-600 shrink-0 mt-0.5" />
+            <span>{errorMessage}</span>
+          </div>
+        )}
+
+        {!isSubmitted ? (
+          <form onSubmit={handleSubmit} noValidate className="space-y-4">
+            <div>
+              <label
+                htmlFor="forgot-email"
+                className="block text-xs font-semibold text-slate-700 mb-1.5"
               >
-                <ArrowLeft className="h-4 w-4" />
-                <span>Back to Sign In</span>
+                Registered Email Address
+              </label>
+              <div className="relative">
+                <Mail className="h-4 w-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  id="forgot-email"
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="admin@CRM Software.demo"
+                  disabled={isLoading}
+                  className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 text-sm text-slate-900 placeholder-slate-400 bg-white focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/15 transition-all"
+                />
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              disabled={isLoading}
+              className="w-full py-2.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-sm shadow-CRM Software transition-all flex items-center justify-center gap-2 disabled:opacity-65 cursor-pointer"
+            >
+              {isLoading ? (
+                <>
+                  <span className="h-4 w-4 rounded-full border-2 border-white border-t-transparent animate-spin" />
+                  <span>Sending...</span>
+                </>
+              ) : (
+                <>
+                  <span>Send Recovery Link</span>
+                  <Send className="h-4 w-4" />
+                </>
+              )}
+            </button>
+
+            <p className="text-[11px] text-center text-slate-400">
+              Simulated frontend-only recovery — no email is sent to a server.
+            </p>
+          </form>
+        ) : (
+          <div className="space-y-4">
+            <div className="rounded-xl bg-emerald-50 border border-emerald-200 p-4 text-center space-y-2">
+              <div className="h-11 w-11 rounded-full bg-emerald-600 text-white flex items-center justify-center mx-auto">
+                <CheckCircle2 className="h-6 w-6" />
+              </div>
+              <h2 className="text-sm font-bold text-emerald-900">
+                Recovery link simulated
+              </h2>
+              <p className="text-xs text-emerald-800 leading-relaxed">
+                Instructions prepared for <strong>{email}</strong>. This is a
+                frontend-only preview — proceed below to test password reset.
+              </p>
+            </div>
+
+            {onSwitchToReset ? (
+              <button
+                type="button"
+                onClick={onSwitchToReset}
+                className="w-full py-2.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-sm shadow-CRM Software transition-all flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <span>Proceed to Reset Password</span>
+                <ArrowRight className="h-4 w-4" />
               </button>
             ) : (
               <Link
-                href="/login"
-                className="inline-flex items-center gap-2 text-xs font-bold text-primary hover:underline transition-colors mb-4"
+                href="/reset-password"
+                className="w-full py-2.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-sm shadow-CRM Software transition-all flex items-center justify-center gap-2"
               >
-                <ArrowLeft className="h-4 w-4" />
-                <span>Back to Sign In</span>
+                <span>Proceed to Reset Password</span>
+                <ArrowRight className="h-4 w-4" />
               </Link>
             )}
-
-            <h2 className="text-2xl sm:text-3xl font-extrabold text-brand-text">
-              Forgot Password
-            </h2>
-            <p className="text-xs sm:text-sm text-gray-500 mt-1">
-              Provide your registered email address below to receive password recovery instructions.
-            </p>
           </div>
+        )}
 
-          {/* Error Alert */}
-          {errorMessage && (
-            <div className="flex items-start gap-3 p-4 rounded-2xl bg-red-50 border border-red-200 text-red-700 text-sm font-medium animate-in fade-in">
-              <AlertCircle className="h-5 w-5 text-red-600 shrink-0 mt-0.5" />
-              <div className="break-words">{errorMessage}</div>
-            </div>
-          )}
-
-          {!isSubmitted ? (
-            <form onSubmit={handleSubmit} className="space-y-5">
-              <div>
-                <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-2">
-                  Registered Email Address
-                </label>
-                <div className="relative">
-                  <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-gray-400">
-                    <Mail className="h-5 w-5" />
-                  </div>
-                  <input
-                    type="email"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="sagarshah8090@apex.com"
-                    required
-                    disabled={isLoading}
-                    className="w-full pl-11 pr-4 py-3.5 rounded-2xl border border-gray-200 bg-white text-sm font-medium text-gray-900 placeholder-gray-400 focus:outline-none focus:border-primary focus:ring-4 focus:ring-primary/20 transition-all disabled:bg-gray-50"
-                  />
-                </div>
-              </div>
-
-              <button
-                type="submit"
-                disabled={isLoading}
-                className="w-full py-4 px-6 rounded-2xl bg-primary hover:opacity-90 active:opacity-100 text-white font-bold text-sm shadow-brand-orange hover:shadow-lg transition-all flex items-center justify-center gap-2 transform hover:-translate-y-0.5 disabled:opacity-70 disabled:cursor-not-allowed cursor-pointer"
-              >
-                {isLoading ? (
-                  <>
-                    <div className="h-4 w-4 rounded-full border-2 border-white border-t-transparent animate-spin" />
-                    <span>Sending Request...</span>
-                  </>
-                ) : (
-                  <>
-                    <span>Send Reset Link</span>
-                    <Send className="h-4 w-4" />
-                  </>
-                )}
-              </button>
-            </form>
+        <div className="pt-2 border-t border-slate-100 text-center">
+          {onSwitchToLogin ? (
+            <button
+              type="button"
+              onClick={onSwitchToLogin}
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-600 hover:text-blue-700 hover:underline cursor-pointer"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+              <span>Back to Sign In</span>
+            </button>
           ) : (
-            /* Success Response View */
-            <div className="space-y-6 animate-in fade-in zoom-in-95 duration-200">
-              <div className="p-5 rounded-2xl bg-emerald-50 border border-emerald-200 text-center space-y-3">
-                <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-600 text-white mx-auto">
-                  <CheckCircle2 className="h-7 w-7" />
-                </div>
-                <h3 className="text-base font-bold text-emerald-900">
-                  Request Dispatched
-                </h3>
-                <p className="text-xs text-emerald-800 leading-relaxed">
-                  {responseMessage}
-                </p>
-              </div>
-
-              {onSwitchToReset ? (
-                <button
-                  onClick={onSwitchToReset}
-                  className="w-full py-4 px-6 rounded-2xl bg-primary hover:opacity-90 active:opacity-100 text-white font-bold text-sm shadow-brand-orange hover:shadow-lg transition-all flex items-center justify-center gap-2"
-                >
-                  <span>Proceed to Reset Password</span>
-                  <ArrowRight className="h-4 w-4" />
-                </button>
-              ) : (
-                <Link
-                  href="/reset-password"
-                  className="w-full py-4 px-6 rounded-2xl bg-primary hover:opacity-90 active:opacity-100 text-white font-bold text-sm shadow-brand-orange hover:shadow-lg transition-all flex items-center justify-center gap-2"
-                >
-                  <span>Proceed to Reset Password</span>
-                  <ArrowRight className="h-4 w-4" />
-                </Link>
-              )}
-            </div>
+            <Link
+              href="/login"
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-600 hover:text-blue-700 hover:underline"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+              <span>Back to Sign In</span>
+            </Link>
           )}
         </div>
-      </div>
     </div>
   );
 }
