@@ -2,634 +2,391 @@
 
 import { useState, useMemo } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useDemoData } from "@/context/DemoDataContext";
-import { useToast } from "@/context/ToastContext";
-import { TEAMS, TODAY_ISO, TARGETS_DATA } from "@/data/mockData";
-import { formatINR, downloadCSV } from "@/utils/formatters";
-import { Card, KpiCard, PageHeader } from "@/components/ui/Card";
-import Button from "@/components/ui/Button";
+import { TEAMS, TODAY_ISO } from "@/data/mockData";
 import { Select } from "@/components/ui/FormFields";
-import { DonutChart, ProgressBar, BarChart } from "@/components/ui/Charts";
-import EmptyState from "@/components/ui/EmptyState";
 import {
   Users,
-  Sparkles,
+  UserPlus,
   Repeat,
-  AlertCircle,
   UserX,
-  CalendarDays,
-  CheckSquare,
+  UserMinus,
+  ListTodo,
   MapPin,
   PhoneCall,
   PhoneIncoming,
   Handshake,
   Contact,
   Video,
-  Download,
-  Plus,
-  Target,
-  ArrowRight,
-  Clock,
+  CalendarCheck,
 } from "lucide-react";
 
+function StatBox({ label, value, icon: Icon, iconTone, href }) {
+  const inner = (
+    <div className="rounded-xl border border-slate-200/80 bg-white px-4 py-3.5 flex items-center justify-between gap-3 hover:border-blue-300 hover:shadow-xs transition-all h-full">
+      <div className="min-w-0">
+        <p className="text-[11px] font-medium text-slate-500 truncate">{label}</p>
+        <p className="text-2xl font-bold text-slate-900 tracking-tight leading-none mt-1.5">
+          {value}
+        </p>
+      </div>
+      <div
+        className={`h-9 w-9 rounded-lg flex items-center justify-center shrink-0 ${iconTone}`}
+      >
+        <Icon className="h-[18px] w-[18px]" />
+      </div>
+    </div>
+  );
+
+  return href ? (
+    <Link href={href} className="block h-full">
+      {inner}
+    </Link>
+  ) : (
+    inner
+  );
+}
+
+function ActivityRow({ icon: Icon, iconTone, label, value, href }) {
+  const row = (
+    <div className="flex items-center justify-between gap-3 py-2.5 px-2 -mx-2 rounded-lg hover:bg-slate-50 transition-colors">
+      <div className="flex items-center gap-3 min-w-0">
+        <div
+          className={`h-8 w-8 rounded-lg flex items-center justify-center shrink-0 ${iconTone}`}
+        >
+          <Icon className="h-4 w-4" />
+        </div>
+        <span className="text-xs font-medium text-slate-700 truncate">{label}</span>
+      </div>
+      <span
+        className={`text-sm font-bold shrink-0 ${
+          Number(value) > 0 ? "text-slate-900" : "text-slate-300"
+        }`}
+      >
+        {value}
+      </span>
+    </div>
+  );
+  return href ? <Link href={href}>{row}</Link> : row;
+}
+
 export default function AdminDashboardView() {
-  const router = useRouter();
-  const { toast } = useToast();
-  const { leads, tasks, siteVisits, agents } = useDemoData();
+  const { leads, tasks, siteVisits, agents, dashboardSummary, dashboardDaily } =
+    useDemoData();
 
-  const [activityTeam, setActivityTeam] = useState("All Teams");
-  const [activityAgent, setActivityAgent] = useState("All Agents");
-  const [targetAgent, setTargetAgent] = useState("All Agents");
-  const [targetMonth, setTargetMonth] = useState("2026-12");
+  const [allTeam, setAllTeam] = useState("");
+  const [allAgent, setAllAgent] = useState("");
+  const [todayTeam, setTodayTeam] = useState("");
+  const [todayAgent, setTodayAgent] = useState("");
+  const [actTeam, setActTeam] = useState("");
+  const [actAgent, setActAgent] = useState("");
 
-  // Filter lists for Activity Report
-  const filteredLeads = useMemo(() => {
-    return leads.filter((l) => {
-      if (activityTeam !== "All Teams" && l.team !== activityTeam) return false;
-      if (activityAgent !== "All Agents" && l.assignedTo !== activityAgent) return false;
+  const filterList = (list, team, agent) =>
+    list.filter((item) => {
+      if (team && item.team !== team) return false;
+      if (agent && item.assignedTo !== agent) return false;
       return true;
     });
-  }, [leads, activityTeam, activityAgent]);
 
-  const filteredTasks = useMemo(() => {
-    return tasks.filter((t) => {
-      if (activityTeam !== "All Teams" && t.team !== activityTeam) return false;
-      if (activityAgent !== "All Agents" && t.assignedTo !== activityAgent) return false;
-      return true;
-    });
-  }, [tasks, activityTeam, activityAgent]);
-
-  const filteredVisits = useMemo(() => {
-    return siteVisits.filter((v) => {
-      if (activityTeam !== "All Teams" && v.team !== activityTeam) return false;
-      if (activityAgent !== "All Agents" && v.assignedTo !== activityAgent) return false;
-      return true;
-    });
-  }, [siteVisits, activityTeam, activityAgent]);
-
-  // All Leads KPIs
-  const totalLeads = filteredLeads.length;
-  const freshLeads = filteredLeads.filter((l) => l.leadType === "Fresh").length;
-  const returningLeads = filteredLeads.filter((l) => l.leadType === "Returning").length;
-  const untouchedLeads = filteredLeads.filter((l) => l.untouched).length;
-  const unassignedLeads = filteredLeads.filter(
-    (l) => !l.assignedTo || l.assignedTo === "Unassigned"
-  ).length;
-
-  // Today's Leads KPIs
-  const todayLeads = filteredLeads.filter((l) => l.createdDate === TODAY_ISO);
-  const todayFresh = todayLeads.filter((l) => l.leadType === "Fresh").length;
-  const todayReturning = todayLeads.filter((l) => l.leadType === "Returning").length;
-  const todayTasks = filteredTasks.filter((t) => t.scheduleDate === TODAY_ISO).length;
-  const todayVisits = filteredVisits.filter((v) => v.scheduleDate === TODAY_ISO).length;
-
-  // Today's Activities Report Metrics
-  const scaleFactor =
-    activityAgent !== "All Agents" ? 0.3 : activityTeam !== "All Teams" ? 0.55 : 1;
-  const activityStats = [
-    {
-      label: "Tasks",
-      value: todayTasks,
-      icon: CheckSquare,
-      accent: "bg-blue-50 text-blue-600",
-      href: "/admin/tasks?tab=tasks",
-    },
-    {
-      label: "Meetings",
-      value: Math.max(
-        filteredTasks.filter((t) => t.category === "Meeting").length,
-        Math.round(3 * scaleFactor)
+  const allLeadsFiltered = useMemo(
+    () => filterList(leads, allTeam, allAgent),
+    [leads, allTeam, allAgent]
+  );
+  const todayLeadsFiltered = useMemo(
+    () =>
+      filterList(leads, todayTeam, todayAgent).filter(
+        (l) => l.createdDate === TODAY_ISO
       ),
-      icon: Video,
-      accent: "bg-indigo-50 text-indigo-600",
-      href: "/admin/tasks?tab=tasks&category=Meeting",
-    },
-    {
-      label: "Site Visits Scheduled",
-      value: filteredVisits.filter((v) => v.siteVisitStatus === "Scheduled").length,
-      icon: MapPin,
-      accent: "bg-violet-50 text-violet-600",
-      href: "/admin/tasks?tab=site-visit",
-    },
-    {
-      label: "Site Visits Completed",
-      value: filteredVisits.filter((v) => v.siteVisitStatus === "Completed").length,
-      icon: CalendarDays,
-      accent: "bg-emerald-50 text-emerald-600",
-      href: "/admin/tasks?tab=site-visit",
-    },
-    {
-      label: "Total Offline Calls",
-      value: Math.round(48 * scaleFactor),
-      icon: PhoneCall,
-      accent: "bg-sky-50 text-sky-600",
-      href: "/admin/reports/offline-calls",
-    },
-    {
-      label: "Total IVR Calls",
-      value: Math.round(36 * scaleFactor),
-      icon: PhoneIncoming,
-      accent: "bg-cyan-50 text-cyan-600",
-      href: "/admin/reports/virtual-calls",
-    },
-    {
-      label: "Calls To Lead",
-      value: Math.round(54 * scaleFactor),
-      icon: Users,
-      accent: "bg-blue-50 text-blue-600",
-      href: "/admin/reports/call-analysis",
-    },
-    {
-      label: "Calls To Contact",
-      value: Math.round(18 * scaleFactor),
-      icon: Contact,
-      accent: "bg-amber-50 text-amber-600",
-      href: "/admin/reports/communication-logs",
-    },
-    {
-      label: "Calls To Channel Partner",
-      value: Math.round(12 * scaleFactor),
-      icon: Handshake,
-      accent: "bg-rose-50 text-rose-600",
-      href: "/admin/reports/cp-activity",
-    },
-  ];
+    [leads, todayTeam, todayAgent]
+  );
+  const todayTasksFiltered = useMemo(
+    () =>
+      filterList(tasks, todayTeam, todayAgent).filter(
+        (t) => t.scheduleDate === TODAY_ISO
+      ),
+    [tasks, todayTeam, todayAgent]
+  );
+  const todayVisitsFiltered = useMemo(
+    () =>
+      filterList(siteVisits, todayTeam, todayAgent).filter(
+        (v) => v.scheduleDate === TODAY_ISO
+      ),
+    [siteVisits, todayTeam, todayAgent]
+  );
+  const actTasks = useMemo(
+    () => filterList(tasks, actTeam, actAgent),
+    [tasks, actTeam, actAgent]
+  );
+  const actVisits = useMemo(
+    () => filterList(siteVisits, actTeam, actAgent),
+    [siteVisits, actTeam, actAgent]
+  );
 
-  // Lead Stage Donut Data
-  const stageChartData = useMemo(() => {
-    const map = [
-      { label: "Fresh", color: "#2563eb" },
-      { label: "Contacted", color: "#0ea5e9" },
-      { label: "Qualified", color: "#6366f1" },
-      { label: "Site Visit Scheduled", color: "#8b5cf6" },
-      { label: "Negotiation", color: "#f59e0b" },
-      { label: "Booked", color: "#10b981" },
-    ];
-    return map
-      .map((s) => ({
-        ...s,
-        value: filteredLeads.filter((l) => l.stage === s.label).length,
-      }))
-      .filter((s) => s.value > 0);
-  }, [filteredLeads]);
-
-  // Target vs Achievement
-  const currentTarget = TARGETS_DATA[targetMonth]?.[targetAgent] || null;
-  const targetPct = currentTarget
-    ? Math.round((currentTarget.achieved / currentTarget.target) * 100)
-    : 0;
-
-  const monthlyBarData = [
-    { label: "Jul", value: 185, secondary: 162 },
-    { label: "Aug", value: 210, secondary: 194 },
-    { label: "Sep", value: 225, secondary: 218 },
-    { label: "Oct", value: 240, secondary: 230 },
-    { label: "Nov", value: 250, secondary: 238 },
-    { label: "Dec", value: 280, secondary: 215 },
-  ];
-
-  const recentFeed = useMemo(() => {
-    const items = [
-      {
-        id: "r1",
-        title: "Aarav Mehta scheduled site visit for Rahul Mehta",
-        meta: "Crest Residency · 12 min ago",
-        icon: MapPin,
-        color: "bg-violet-50 text-violet-600",
-        href: "/admin/tasks?tab=site-visit",
-      },
-      {
-        id: "r2",
-        title: "New lead captured via Google Ads: Kunal Shah",
-        meta: "Emerald Heights · 34 min ago",
-        icon: Users,
-        color: "bg-blue-50 text-blue-600",
-        href: "/admin/crm/leads/LD-5005",
-      },
-      {
-        id: "r3",
-        title: "Booking token cleared for Harshad Patel",
-        meta: "BK-2026-101 · 1 hr ago",
-        icon: CheckSquare,
-        color: "bg-emerald-50 text-emerald-600",
-        href: "/admin/bookings/payments",
-      },
-      {
-        id: "r4",
-        title: "Follow-up task overdue: Manish Tiwari",
-        meta: "UrbanNest Brokers · 2 hrs ago",
-        icon: Clock,
-        color: "bg-rose-50 text-rose-600",
-        href: "/admin/tasks",
-      },
-    ];
-    return items;
-  }, []);
-
-  const handleExportSummary = () => {
-    downloadCSV("CRM Software-dashboard-summary.csv", [
-      { Metric: "Total Leads", Value: totalLeads },
-      { Metric: "Fresh Leads", Value: freshLeads },
-      { Metric: "Returning Leads", Value: returningLeads },
-      { Metric: "Untouched Leads", Value: untouchedLeads },
-      { Metric: "Unassigned Leads", Value: unassignedLeads },
-      { Metric: "Today's Leads", Value: todayLeads.length },
-      { Metric: "Today's Tasks", Value: todayTasks },
-      { Metric: "Today's Site Visits", Value: todayVisits },
-    ]);
-    toast.success("Dashboard summary exported as CSV.");
-  };
+  const agentOptions = agents.map((a) => a.name);
 
   return (
-    <div className="space-y-6">
-      <PageHeader
-        title="Dashboard"
-        subtitle="Real-time overview of leads, daily sales activities, site visits, and targets."
-        badge="Dec 23, 2026"
-        actions={
-          <>
-            <Button variant="secondary" size="md" onClick={handleExportSummary}>
-              <Download className="h-3.5 w-3.5" />
-              <span>Export Summary</span>
-            </Button>
-            <Button
-              variant="primary"
-              size="md"
-              onClick={() => router.push("/admin/crm/leads?action=new")}
-            >
-              <Plus className="h-4 w-4" />
-              <span>Add Lead</span>
-            </Button>
-          </>
-        }
-      />
-
-      {/* Global Activity Team & Agent Filters */}
-      <Card className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="text-xs font-semibold text-slate-700">
-          Filter dashboard metrics by Team or Sales Agent
+    <div className="space-y-4">
+      {/* SECTION 1: All Leads (Exact Screenshot #1 Layout) */}
+      <section className="bg-white rounded-xl border border-slate-200/90 shadow-xs overflow-hidden">
+        <div className="px-4 py-3 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          <h2 className="text-[13px] font-bold text-slate-900">All Leads</h2>
+          <div className="flex flex-wrap items-center gap-2">
+            <Select
+              placeholder="Select Team"
+              value={allTeam}
+              onChange={(e) => setAllTeam(e.target.value)}
+              options={TEAMS}
+              className="w-40 !py-1.5"
+            />
+            <Select
+              placeholder="Select Sales Agent"
+              value={allAgent}
+              onChange={(e) => setAllAgent(e.target.value)}
+              options={agentOptions}
+              className="w-44 !py-1.5"
+            />
+          </div>
         </div>
-        <div className="flex flex-wrap items-center gap-2.5">
-          <Select
-            value={activityTeam}
-            onChange={(e) => setActivityTeam(e.target.value)}
-            options={["All Teams", ...TEAMS]}
-            className="w-44"
-          />
-          <Select
-            value={activityAgent}
-            onChange={(e) => setActivityAgent(e.target.value)}
-            options={["All Agents", ...agents.map((a) => a.name)]}
-            className="w-44"
-          />
-          {(activityTeam !== "All Teams" || activityAgent !== "All Agents") && (
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => {
-                setActivityTeam("All Teams");
-                setActivityAgent("All Agents");
-              }}
-            >
-              Reset
-            </Button>
-          )}
-        </div>
-      </Card>
-
-      {/* Section 1: All Leads KPIs */}
-      <section className="space-y-3">
-        <div className="flex items-center justify-between">
-          <h2 className="text-sm font-bold text-slate-900">All Leads</h2>
-          <Link
-            href="/admin/crm/leads"
-            className="inline-flex items-center gap-1 text-xs font-semibold text-blue-600 hover:underline"
-          >
-            View all leads
-            <ArrowRight className="h-3.5 w-3.5" />
-          </Link>
-        </div>
-        <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-3 sm:gap-4">
-          <KpiCard
+        <div className="p-4 grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-3">
+          <StatBox
             label="Total Leads"
-            value={totalLeads}
-            sublabel="All active pipeline"
+            value={!allTeam && !allAgent ? dashboardSummary?.totalLeads ?? allLeadsFiltered.length : allLeadsFiltered.length}
             icon={Users}
-            accent="blue"
+            iconTone="bg-blue-50 text-blue-600"
             href="/admin/crm/leads"
           />
-          <KpiCard
+          <StatBox
             label="Fresh Leads"
-            value={freshLeads}
-            sublabel="First-time inquiries"
-            icon={Sparkles}
-            accent="sky"
+            value={!allTeam && !allAgent ? dashboardSummary?.freshLeads ?? allLeadsFiltered.filter((l) => l.leadType === "Fresh").length : allLeadsFiltered.filter((l) => l.leadType === "Fresh").length}
+            icon={UserPlus}
+            iconTone="bg-emerald-50 text-emerald-600"
             href="/admin/crm/leads?type=Fresh"
           />
-          <KpiCard
-            label="Returning Leads"
-            value={returningLeads}
-            sublabel="Re-engaged prospects"
+          <StatBox
+            label="Returning"
+            value={!allTeam && !allAgent ? dashboardSummary?.returningLeads ?? allLeadsFiltered.filter((l) => l.leadType === "Returning").length : allLeadsFiltered.filter((l) => l.leadType === "Returning").length}
             icon={Repeat}
-            accent="indigo"
+            iconTone="bg-indigo-50 text-indigo-600"
             href="/admin/crm/leads?type=Returning"
           />
-          <KpiCard
-            label="Untouched Leads"
-            value={untouchedLeads}
-            sublabel="Needs first contact"
-            icon={AlertCircle}
-            accent="amber"
+          <StatBox
+            label="Untouched"
+            value={!allTeam && !allAgent ? dashboardSummary?.untouchedLeads ?? allLeadsFiltered.filter((l) => l.untouched).length : allLeadsFiltered.filter((l) => l.untouched).length}
+            icon={UserX}
+            iconTone="bg-amber-50 text-amber-600"
             href="/admin/crm/leads?filter=untouched"
           />
-          <KpiCard
-            label="Unassigned Leads"
-            value={unassignedLeads}
-            sublabel="Awaiting agent"
-            icon={UserX}
-            accent="rose"
+          <StatBox
+            label="Unassigned"
+            value={!allTeam && !allAgent ? dashboardSummary?.unassignedLeads ?? allLeadsFiltered.filter((l) => !l.assignedTo || l.assignedTo === "Unassigned").length : allLeadsFiltered.filter((l) => !l.assignedTo || l.assignedTo === "Unassigned").length}
+            icon={UserMinus}
+            iconTone="bg-rose-50 text-rose-600"
             href="/admin/crm/leads?filter=unassigned"
           />
         </div>
       </section>
 
-      {/* Section 2: Today's Leads */}
-      <section className="space-y-3">
-        <div className="flex items-center justify-between">
-          <h2 className="text-sm font-bold text-slate-900">Today&apos;s Leads</h2>
-          <span className="text-[11px] font-medium text-slate-500">
-            Updated for {TODAY_ISO}
-          </span>
+      {/* SECTION 2: Today's Leads (Exact Screenshot #1 Layout) */}
+      <section className="bg-white rounded-xl border border-slate-200/90 shadow-xs overflow-hidden">
+        <div className="px-4 py-3 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          <h2 className="text-[13px] font-bold text-slate-900">Today&apos;s Leads</h2>
+          <div className="flex flex-wrap items-center gap-2">
+            <Select
+              placeholder="Select Team"
+              value={todayTeam}
+              onChange={(e) => setTodayTeam(e.target.value)}
+              options={TEAMS}
+              className="w-40 !py-1.5"
+            />
+            <Select
+              placeholder="Select Sales Agent"
+              value={todayAgent}
+              onChange={(e) => setTodayAgent(e.target.value)}
+              options={agentOptions}
+              className="w-44 !py-1.5"
+            />
+          </div>
         </div>
-        <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-3 sm:gap-4">
-          <KpiCard
-            label="Today's Leads"
-            value={todayLeads.length}
-            icon={CalendarDays}
-            accent="blue"
+        <div className="p-4 grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-3">
+          <StatBox
+            label="Leads"
+            value={!todayTeam && !todayAgent ? dashboardDaily?.totalLeads ?? todayLeadsFiltered.length : todayLeadsFiltered.length}
+            icon={Users}
+            iconTone="bg-blue-50 text-blue-600"
             href="/admin/crm/leads?date=today"
           />
-          <KpiCard
+          <StatBox
             label="Fresh Leads"
-            value={todayFresh}
-            icon={Sparkles}
-            accent="emerald"
+            value={!todayTeam && !todayAgent ? dashboardDaily?.freshLeads ?? todayLeadsFiltered.filter((l) => l.leadType === "Fresh").length : todayLeadsFiltered.filter((l) => l.leadType === "Fresh").length}
+            icon={UserPlus}
+            iconTone="bg-emerald-50 text-emerald-600"
             href="/admin/crm/leads?type=Fresh&date=today"
           />
-          <KpiCard
-            label="Returning Leads"
-            value={todayReturning}
+          <StatBox
+            label="Returning"
+            value={!todayTeam && !todayAgent ? dashboardDaily?.returningLeads ?? todayLeadsFiltered.filter((l) => l.leadType === "Returning").length : todayLeadsFiltered.filter((l) => l.leadType === "Returning").length}
             icon={Repeat}
-            accent="indigo"
+            iconTone="bg-indigo-50 text-indigo-600"
             href="/admin/crm/leads?type=Returning&date=today"
           />
-          <KpiCard
+          <StatBox
             label="Tasks"
-            value={todayTasks}
-            icon={CheckSquare}
-            accent="amber"
+            value={!todayTeam && !todayAgent ? dashboardDaily?.tasks ?? todayTasksFiltered.length : todayTasksFiltered.length}
+            icon={ListTodo}
+            iconTone="bg-amber-50 text-amber-600"
             href="/admin/tasks?tab=tasks"
           />
-          <KpiCard
+          <StatBox
             label="Site Visits"
-            value={todayVisits}
+            value={!todayTeam && !todayAgent ? dashboardDaily?.siteVisits ?? todayVisitsFiltered.length : todayVisitsFiltered.length}
             icon={MapPin}
-            accent="violet"
+            iconTone="bg-rose-50 text-rose-600"
             href="/admin/tasks?tab=site-visit"
           />
         </div>
       </section>
 
-      {/* Section 3: Today's Activities Report + Lead Stage Chart */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        <Card className="lg:col-span-8 p-5">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-4 border-b border-slate-100">
-            <div>
-              <h2 className="text-sm font-bold text-slate-900">
-                Today&apos;s Activities Report
-              </h2>
-              <p className="text-xs text-slate-500 mt-0.5">
-                {activityTeam} · {activityAgent}
-              </p>
-            </div>
-            <Link
-              href="/admin/reports/call-analysis"
-              className="inline-flex items-center gap-1 text-xs font-semibold text-blue-600 hover:underline"
-            >
-              Open Full Report
-              <ArrowRight className="h-3.5 w-3.5" />
-            </Link>
-          </div>
+      {/* SECTION 3: Today's Activities Report — 3-Column Grouped Layout (Exact Screenshot #1) */}
+      <section className="bg-white rounded-xl border border-slate-200/90 shadow-xs overflow-hidden">
+        <div className="px-4 py-3 border-b border-slate-100">
+          <h2 className="text-[13px] font-bold text-slate-900">
+            Today&apos;s Activities Report
+          </h2>
+        </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 mt-4">
-            {activityStats.map((stat) => {
-              const Icon = stat.icon;
-              return (
-                <Link
-                  key={stat.label}
-                  href={stat.href}
-                  className="group p-3.5 rounded-xl border border-slate-200/80 bg-slate-50/50 hover:bg-white hover:border-blue-300 hover:shadow-sm transition-all flex items-center gap-3"
-                >
-                  <div
-                    className={`h-10 w-10 rounded-xl flex items-center justify-center shrink-0 ${stat.accent}`}
-                  >
-                    <Icon className="h-4 w-4" />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-lg font-bold text-slate-900 leading-none">
-                      {stat.value}
-                    </p>
-                    <p className="text-[11px] font-medium text-slate-500 mt-1 truncate">
-                      {stat.label}
-                    </p>
-                  </div>
-                </Link>
-              );
-            })}
-          </div>
-        </Card>
+        <div className="px-4 py-3 border-b border-slate-100 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 bg-slate-50/40">
+          <Select
+            placeholder="Select Team"
+            value={actTeam}
+            onChange={(e) => setActTeam(e.target.value)}
+            options={TEAMS}
+            className="!py-1.5"
+          />
+          <Select
+            placeholder="Select Sales Agent"
+            value={actAgent}
+            onChange={(e) => setActAgent(e.target.value)}
+            options={agentOptions}
+            className="sm:col-span-1 lg:col-span-2 !py-1.5"
+          />
+        </div>
 
-        <Card className="lg:col-span-4 p-5 flex flex-col justify-between">
-          <div className="pb-3 border-b border-slate-100">
-            <h2 className="text-sm font-bold text-slate-900">
-              Lead Stage Distribution
-            </h2>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Hover segments to inspect pipeline
+        <div className="p-4 grid grid-cols-1 lg:grid-cols-3 gap-4">
+          {/* Column 1: Activities */}
+          <div className="rounded-xl border border-slate-200/80 p-4">
+            <p className="flex items-center gap-2 text-xs font-bold text-slate-800 pb-2.5 mb-1 border-b border-slate-100">
+              <span className="h-2 w-2 rounded-full bg-blue-600" />
+              Activities
             </p>
-          </div>
-          <div className="py-4">
-            <DonutChart
-              data={stageChartData}
-              centerLabel="Active Leads"
-              centerValue={totalLeads}
-            />
-          </div>
-        </Card>
-      </div>
-
-      {/* Section 4: Target vs Achievement + Recent Activity */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        <Card className="lg:col-span-8 p-5 space-y-5">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100">
-            <div className="flex items-center gap-2.5">
-              <div className="h-9 w-9 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
-                <Target className="h-4 w-4" />
-              </div>
-              <div>
-                <h2 className="text-sm font-bold text-slate-900">
-                  Target vs Achievement
-                </h2>
-                <p className="text-xs text-slate-500">
-                  Monthly revenue, bookings & site visits progress
-                </p>
-              </div>
-            </div>
-            <div className="flex items-center gap-2 flex-wrap">
-              <Select
-                value={targetAgent}
-                onChange={(e) => setTargetAgent(e.target.value)}
-                options={[
-                  "All Agents",
-                  "Aarav Mehta",
-                  "Priya Nair",
-                  "Vikram Deshmukh",
-                  "Siddharth Joshi",
-                ]}
-                className="w-40"
+            <div className="divide-y divide-slate-50">
+              <ActivityRow
+                icon={ListTodo}
+                iconTone="bg-amber-50 text-amber-600"
+                label="Tasks"
+                value={actTasks.length}
+                href="/admin/tasks?tab=tasks"
               />
-              <Select
-                value={targetMonth}
-                onChange={(e) => setTargetMonth(e.target.value)}
-                options={[
-                  { value: "2026-12", label: "December 2026" },
-                  { value: "2026-11", label: "November 2026" },
-                  { value: "2027-01", label: "January 2027 (No Target)" },
-                ]}
-                className="w-48"
+              <ActivityRow
+                icon={Video}
+                iconTone="bg-sky-50 text-sky-600"
+                label="Meetings"
+                value={actTasks.filter((t) => String(t.category).toLowerCase() === "meeting").length}
+                href="/admin/tasks?tab=tasks"
+              />
+              <ActivityRow
+                icon={CalendarCheck}
+                iconTone="bg-emerald-50 text-emerald-600"
+                label="Site Visit Scheduled"
+                value={actVisits.filter((v) => String(v.siteVisitStatus).toLowerCase() === "scheduled").length}
+                href="/admin/tasks?tab=site-visit"
+              />
+              <ActivityRow
+                icon={MapPin}
+                iconTone="bg-blue-50 text-blue-600"
+                label="Site Visit Completed"
+                value={actVisits.filter((v) => String(v.siteVisitStatus).toLowerCase() === "completed").length}
+                href="/admin/tasks?tab=site-visit"
               />
             </div>
           </div>
 
-          {!currentTarget ? (
-            <EmptyState
-              icon={Target}
-              title="No targets configured for this period"
-              description={`No monthly targets have been assigned for ${targetAgent} in ${targetMonth}. Switch back to December 2026 to view live demo progress.`}
-              action={
-                <Button
-                  variant="soft"
-                  size="sm"
-                  onClick={() => setTargetMonth("2026-12")}
-                >
-                  View December 2026
-                </Button>
-              }
-            />
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-center">
-              <div className="space-y-4">
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="rounded-xl bg-slate-50 border border-slate-200/70 p-3.5">
-                    <p className="text-[11px] font-medium text-slate-500">
-                      Target Value
-                    </p>
-                    <p className="text-lg font-bold text-slate-900 mt-1">
-                      {formatINR(currentTarget.target)}
-                    </p>
-                  </div>
-                  <div className="rounded-xl bg-blue-50/70 border border-blue-200/70 p-3.5">
-                    <p className="text-[11px] font-medium text-blue-700">
-                      Achieved Value
-                    </p>
-                    <p className="text-lg font-bold text-blue-700 mt-1">
-                      {formatINR(currentTarget.achieved)}
-                    </p>
-                  </div>
-                </div>
-
-                <ProgressBar
-                  label={`Revenue Achievement (${targetPct}%)`}
-                  value={currentTarget.achieved}
-                  max={currentTarget.target}
-                  valueLabel={`${formatINR(currentTarget.achieved)} / ${formatINR(
-                    currentTarget.target
-                  )}`}
-                  color={targetPct >= 90 ? "bg-emerald-500" : "bg-blue-600"}
-                />
-                <ProgressBar
-                  label="Bookings Closed"
-                  value={currentTarget.bookingsAchieved}
-                  max={currentTarget.bookingsTarget}
-                  valueLabel={`${currentTarget.bookingsAchieved} / ${currentTarget.bookingsTarget}`}
-                  color="bg-indigo-600"
-                />
-                <ProgressBar
-                  label="Site Visits Completed"
-                  value={currentTarget.visitsAchieved}
-                  max={currentTarget.visitsTarget}
-                  valueLabel={`${currentTarget.visitsAchieved} / ${currentTarget.visitsTarget}`}
-                  color="bg-violet-600"
-                />
-              </div>
-
-              <div>
-                <p className="text-xs font-semibold text-slate-700 mb-2">
-                  6-Month Target vs Achieved (₹ Lakhs × 10)
-                </p>
-                <BarChart
-                  data={monthlyBarData}
-                  height={190}
-                  barColor="#cbd5e1"
-                  secondaryColor="#2563eb"
-                  showSecondary
-                  primaryLabel="Target"
-                  secondaryLabel="Achieved"
-                />
-              </div>
+          {/* Column 2: Offline Communication */}
+          <div className="rounded-xl border border-slate-200/80 p-4">
+            <p className="flex items-center gap-2 text-xs font-bold text-slate-800 pb-2.5 mb-1 border-b border-slate-100">
+              <span className="h-2 w-2 rounded-full bg-indigo-600" />
+              Offline Communication
+            </p>
+            <div className="divide-y divide-slate-50">
+              <ActivityRow
+                icon={PhoneCall}
+                iconTone="bg-sky-50 text-sky-600"
+                label="Total Offline Calls"
+                value={dashboardDaily?.offlineCalls ?? 0}
+                href="/admin/reports/offline-calls"
+              />
+              <ActivityRow
+                icon={Users}
+                iconTone="bg-indigo-50 text-indigo-600"
+                label="Calls To Lead"
+                value={dashboardDaily?.callsToLead ?? actTasks.filter((t) => String(t.category).toLowerCase() === "call").length}
+                href="/admin/reports/call-analysis"
+              />
+              <ActivityRow
+                icon={Contact}
+                iconTone="bg-blue-50 text-blue-600"
+                label="Calls To Contact"
+                value={dashboardDaily?.callsToContact ?? 0}
+                href="/admin/reports/communication-logs"
+              />
+              <ActivityRow
+                icon={Handshake}
+                iconTone="bg-slate-100 text-slate-600"
+                label="Calls To Channel Partner"
+                value={dashboardDaily?.callsToCP ?? 0}
+                href="/admin/reports/cp-activity"
+              />
             </div>
-          )}
-        </Card>
+          </div>
 
-        <Card className="lg:col-span-4 p-5 space-y-4">
-          <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-            <h2 className="text-sm font-bold text-slate-900">Recent Activity</h2>
-            <Link
-              href="/admin/tasks"
-              className="text-xs font-semibold text-blue-600 hover:underline"
-            >
-              See all
-            </Link>
+          {/* Column 3: IVR System */}
+          <div className="rounded-xl border border-slate-200/80 p-4">
+            <p className="flex items-center gap-2 text-xs font-bold text-slate-800 pb-2.5 mb-1 border-b border-slate-100">
+              <span className="h-2 w-2 rounded-full bg-blue-500" />
+              IVR System
+            </p>
+            <div className="divide-y divide-slate-50">
+              <ActivityRow
+                icon={PhoneIncoming}
+                iconTone="bg-sky-50 text-sky-600"
+                label="Total IVR Calls"
+                value={dashboardDaily?.ivrCalls ?? 0}
+                href="/admin/reports/virtual-calls"
+              />
+              <ActivityRow
+                icon={Users}
+                iconTone="bg-indigo-50 text-indigo-600"
+                label="Calls To Lead"
+                value={dashboardDaily?.ivrCallsToLead ?? 0}
+                href="/admin/reports/virtual-calls"
+              />
+              <ActivityRow
+                icon={Contact}
+                iconTone="bg-blue-50 text-blue-600"
+                label="Calls To Contact"
+                value={dashboardDaily?.ivrCallsToContact ?? 0}
+                href="/admin/reports/virtual-calls"
+              />
+              <ActivityRow
+                icon={Handshake}
+                iconTone="bg-slate-100 text-slate-600"
+                label="Calls To Channel Partner"
+                value={dashboardDaily?.ivrCallsToCP ?? 0}
+                href="/admin/reports/virtual-calls"
+              />
+            </div>
           </div>
-          <div className="space-y-3">
-            {recentFeed.map((item) => {
-              const Icon = item.icon;
-              return (
-                <Link
-                  key={item.id}
-                  href={item.href}
-                  className="flex items-start gap-3 p-2.5 -mx-2 rounded-xl hover:bg-slate-50 transition-colors"
-                >
-                  <div
-                    className={`h-9 w-9 rounded-xl flex items-center justify-center shrink-0 ${item.color}`}
-                  >
-                    <Icon className="h-4 w-4" />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-xs font-semibold text-slate-800 leading-snug">
-                      {item.title}
-                    </p>
-                    <p className="text-[11px] text-slate-500 mt-0.5">
-                      {item.meta}
-                    </p>
-                  </div>
-                </Link>
-              );
-            })}
-          </div>
-        </Card>
-      </div>
+        </div>
+      </section>
     </div>
   );
 }

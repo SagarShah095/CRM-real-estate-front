@@ -5,9 +5,10 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useAuth } from "@/hooks/useAuth";
 import { storage } from "@/utils/storage";
+import { isTokenExpired } from "@/utils/token";
 import BrandLogo from "@/components/ui/BrandLogo";
 import {
-  User,
+  Mail,
   Lock,
   Eye,
   EyeOff,
@@ -17,7 +18,6 @@ import {
   Check,
   ShieldCheck,
   Building2,
-  Sparkles,
 } from "lucide-react";
 
 export default function LoginPage({ onSwitchToForgot }) {
@@ -26,6 +26,7 @@ export default function LoginPage({ onSwitchToForgot }) {
   const { login } = useAuth();
 
   const redirectParam = searchParams?.get("redirect");
+  const isExpired = searchParams?.get("expired") === "true";
   const initialPortal =
     searchParams?.get("portal") === "super-admin" ? "super-admin" : "client";
 
@@ -43,7 +44,12 @@ export default function LoginPage({ onSwitchToForgot }) {
     if (typeof window === "undefined") return;
     const savedToken = storage.getToken();
     const savedUser = storage.getUser();
-    if (savedToken && savedUser) {
+    if (
+      savedToken &&
+      !String(savedToken).startsWith("demo-") &&
+      !isTokenExpired(savedToken) &&
+      savedUser
+    ) {
       const isSA = savedUser?.isSuperAdmin || savedUser?.role === "super-admin";
       const dest =
         redirectParam &&
@@ -59,9 +65,13 @@ export default function LoginPage({ onSwitchToForgot }) {
 
   const validate = () => {
     const errs = {};
-    if (!email.trim()) errs.email = "Email or username is required.";
+    const trimmed = email.trim();
+    if (!trimmed) errs.email = "Email address is required.";
+    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed))
+      errs.email = "Enter a valid email address.";
     if (!password) errs.password = "Password is required.";
-    else if (password.length < 4) errs.password = "Enter at least 4 characters.";
+    else if (password.length < 6)
+      errs.password = "Password must be at least 6 characters.";
     setFieldErrors(errs);
     return Object.keys(errs).length === 0;
   };
@@ -78,7 +88,7 @@ export default function LoginPage({ onSwitchToForgot }) {
 
     setIsLoading(true);
     try {
-      const result = await login({ email, password, portal, rememberMe });
+      const result = await login({ email, password });
       if (result.success) {
         const dest =
           redirectParam &&
@@ -86,42 +96,24 @@ export default function LoginPage({ onSwitchToForgot }) {
           !redirectParam.includes("/login")
             ? redirectParam
             : result.redirectPath;
-        setSuccessMessage(
-          portal === "super-admin"
-            ? "Signed in to Super Admin Console. Redirecting..."
-            : "Signed in to Client Admin CRM. Redirecting..."
-        );
-        setTimeout(() => router.push(dest), 450);
+        setSuccessMessage("Signed in successfully! Redirecting...");
+        setTimeout(() => router.push(dest), 400);
       } else {
-        setErrorMessage(result.error || "Unable to sign in. Please try again.");
+        setErrorMessage(result.error || "Invalid email or password.");
       }
     } catch {
-      setErrorMessage("An unexpected error occurred. Please try again.");
+      setErrorMessage("Unable to connect to the server. Please try again.");
     } finally {
       setIsLoading(false);
     }
   };
 
-  const fillDemo = (targetPortal = portal) => {
-    setPortal(targetPortal);
-    setEmail(
-      targetPortal === "super-admin"
-        ? "superadmin@crmsoftware.demo"
-        : "admin@crmsoftware.demo"
-    );
-    setPassword("crmdemo123");
-    setFieldErrors({});
-    setErrorMessage("");
-  };
-
   return (
     <div className="space-y-6">
-      {/* Mobile Brand Header (desktop shows logo on poster) */}
       <div className="lg:hidden flex justify-center">
         <BrandLogo subtitle="Real Estate SaaS Platform" />
       </div>
 
-      {/* Heading */}
       <div className="text-center lg:text-left">
         <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
           {portal === "super-admin" ? "Super Admin Login" : "Welcome back"}
@@ -133,7 +125,7 @@ export default function LoginPage({ onSwitchToForgot }) {
         </p>
       </div>
 
-      {/* Portal Switcher */}
+      {/* Portal Label Switcher */}
       <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-slate-100 border border-slate-200/80">
         <button
           type="button"
@@ -167,6 +159,13 @@ export default function LoginPage({ onSwitchToForgot }) {
         </button>
       </div>
 
+      {isExpired && !errorMessage && !successMessage && (
+        <div className="flex items-start gap-2.5 p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs font-medium">
+          <AlertCircle className="h-4 w-4 text-amber-600 shrink-0 mt-0.5" />
+          <span>Your session expired. Please sign in again.</span>
+        </div>
+      )}
+
       {successMessage && (
         <div className="flex items-start gap-2.5 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium">
           <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
@@ -187,24 +186,20 @@ export default function LoginPage({ onSwitchToForgot }) {
             htmlFor="login-email"
             className="block text-xs font-semibold text-slate-700 mb-1.5"
           >
-            Email or Username
+            Email Address
           </label>
           <div className="relative">
-            <User className="h-4 w-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Mail className="h-4 w-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               id="login-email"
-              type="text"
-              autoComplete="username"
+              type="email"
+              autoComplete="email"
               value={email}
               onChange={(e) => {
                 setEmail(e.target.value);
                 if (fieldErrors.email) setFieldErrors((p) => ({ ...p, email: "" }));
               }}
-              placeholder={
-                portal === "super-admin"
-                  ? "superadmin@crmsoftware.demo"
-                  : "admin@crmsoftware.demo"
-              }
+              placeholder="name@company.com"
               disabled={isLoading}
               className={`w-full pl-10 pr-4 py-2.5 rounded-xl border text-sm text-slate-900 placeholder-slate-400 bg-white focus:outline-none focus:ring-2 transition-all disabled:bg-slate-50 ${
                 fieldErrors.email
@@ -303,40 +298,12 @@ export default function LoginPage({ onSwitchToForgot }) {
             </>
           ) : (
             <>
-              <span>
-                {portal === "super-admin"
-                  ? "Sign In to Super Admin"
-                  : "Sign In to Client CRM"}
-              </span>
+              <span>Sign In</span>
               <ArrowRight className="h-4 w-4" />
             </>
           )}
         </button>
       </form>
-
-      {/* Quick Demo Access */}
-      <div className="rounded-xl bg-blue-50/70 border border-blue-100 p-3 space-y-2">
-        <div className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-700">
-          <Sparkles className="h-3.5 w-3.5 text-blue-600" />
-          <span>Demo Preview — Fill credentials</span>
-        </div>
-        <div className="grid grid-cols-2 gap-2">
-          <button
-            type="button"
-            onClick={() => fillDemo("client")}
-            className="px-2.5 py-1.5 rounded-lg bg-white border border-blue-200 text-[11px] font-semibold text-blue-700 hover:bg-blue-600 hover:text-white transition-colors cursor-pointer"
-          >
-            Client Admin
-          </button>
-          <button
-            type="button"
-            onClick={() => fillDemo("super-admin")}
-            className="px-2.5 py-1.5 rounded-lg bg-white border border-blue-200 text-[11px] font-semibold text-blue-700 hover:bg-blue-600 hover:text-white transition-colors cursor-pointer"
-          >
-            Super Admin
-          </button>
-        </div>
-      </div>
 
       <p className="text-center lg:text-left text-[11px] text-slate-400">
         © {new Date().getFullYear()} CRM Software · Real Estate SaaS Platform

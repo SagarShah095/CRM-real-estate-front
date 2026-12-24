@@ -12,8 +12,6 @@ import Modal from "@/components/ui/Modal";
 import { FormField, Input, Select, Textarea } from "@/components/ui/FormFields";
 import ConfirmationModal from "@/components/common/ConfirmationModal";
 import {
-  ChevronLeft,
-  ChevronRight,
   Plus,
   Calendar as CalIcon,
   Clock,
@@ -28,6 +26,7 @@ const MONTHS = [
   "January", "February", "March", "April", "May", "June",
   "July", "August", "September", "October", "November", "December",
 ];
+const DAY_HOURS = Array.from({ length: 15 }, (_, i) => i + 7); // 7 AM – 9 PM
 
 function toISO(d) {
   const y = d.getFullYear();
@@ -36,12 +35,27 @@ function toISO(d) {
   return `${y}-${m}-${day}`;
 }
 
+function formatHourLabel(h) {
+  if (h === 12) return "12 PM";
+  return h > 12 ? `${h - 12} PM` : `${h} AM`;
+}
+
+function parseEventHour(timeStr) {
+  if (!timeStr) return 9;
+  const m = String(timeStr).match(/(\d{1,2})/);
+  if (!m) return 9;
+  let hr = Number(m[1]);
+  if (/pm/i.test(timeStr) && hr < 12) hr += 12;
+  if (/am/i.test(timeStr) && hr === 12) hr = 0;
+  return hr;
+}
+
 export default function CalendarTab() {
   const { toast } = useToast();
   const { tasks, siteVisits, customEvents, projects, agents, upsertItem, deleteItem } =
     useDemoData();
 
-  const [view, setView] = useState("month"); // month | week | day
+  const [view, setView] = useState("day"); // month | week | day
   const [cursor, setCursor] = useState(() => new Date(`${TODAY_ISO}T00:00:00`));
   const [selectedEvent, setSelectedEvent] = useState(null);
   const [eventModalOpen, setEventModalOpen] = useState(false);
@@ -57,7 +71,6 @@ export default function CalendarTab() {
     notes: "",
   });
 
-  // Merge tasks, siteVisits, and customEvents into unified calendar items
   const allEvents = useMemo(() => {
     const tEvents = tasks.map((t) => ({
       id: t.id,
@@ -86,8 +99,8 @@ export default function CalendarTab() {
       notes: v.remark,
       status: v.siteVisitStatus,
       leadName: v.leadName,
-      colorClass: "bg-violet-50 text-violet-700 border-violet-200 hover:bg-violet-100",
-      dotClass: "bg-violet-600",
+      colorClass: "bg-indigo-50 text-indigo-700 border-indigo-200 hover:bg-indigo-100",
+      dotClass: "bg-indigo-600",
     }));
     const cEvents = customEvents.map((e) => ({
       id: e.id,
@@ -154,13 +167,13 @@ export default function CalendarTab() {
     });
   }, [cursor]);
 
-  const openAddEvent = (dateISO = toISO(cursor)) => {
+  const openAddEvent = (dateISO = toISO(cursor), time = "11:00") => {
     setEditingCustom(null);
     setForm({
       title: "",
       type: "Meeting",
       date: dateISO,
-      time: "11:00",
+      time,
       project: projects[0]?.name || "All Projects",
       assignedTo: agents[0]?.name || "",
       notes: "",
@@ -183,8 +196,8 @@ export default function CalendarTab() {
     setEventModalOpen(true);
   };
 
-  const handleSaveEvent = (e) => {
-    e.preventDefault();
+  const handleSaveEvent = async (e) => {
+    e?.preventDefault();
     if (!form.title.trim()) {
       toast.error("Event title is required.");
       return;
@@ -192,28 +205,36 @@ export default function CalendarTab() {
 
     if (editingCustom?.id && editingCustom.source === "tasks") {
       const orig = tasks.find((t) => t.id === editingCustom?.id);
-      upsertItem("tasks", {
-        ...orig,
-        title: form.title,
-        scheduleDate: form.date,
-        scheduleTime: form.time,
-        project: form.project,
-        assignedTo: form.assignedTo,
-        agenda: form.notes,
-      }, "TSK");
+      await upsertItem(
+        "tasks",
+        {
+          ...orig,
+          title: form.title,
+          scheduleDate: form.date,
+          scheduleTime: form.time,
+          project: form.project,
+          assignedTo: form.assignedTo,
+          agenda: form.notes,
+        },
+        "TSK"
+      );
     } else if (editingCustom?.id && editingCustom.source === "siteVisits") {
       const orig = siteVisits.find((v) => v.id === editingCustom?.id);
-      upsertItem("siteVisits", {
-        ...orig,
-        title: form.title,
-        scheduleDate: form.date,
-        scheduleTime: form.time,
-        project: form.project,
-        assignedTo: form.assignedTo,
-        remark: form.notes,
-      }, "SV");
+      await upsertItem(
+        "siteVisits",
+        {
+          ...orig,
+          title: form.title,
+          scheduleDate: form.date,
+          scheduleTime: form.time,
+          project: form.project,
+          assignedTo: form.assignedTo,
+          remark: form.notes,
+        },
+        "SV"
+      );
     } else {
-      upsertItem(
+      await upsertItem(
         "customEvents",
         {
           ...(editingCustom?.id ? { id: editingCustom.id } : {}),
@@ -232,69 +253,52 @@ export default function CalendarTab() {
       ? `${MONTHS[cursor.getMonth()]} ${cursor.getFullYear()}`
       : view === "week"
       ? `${formatDate(weekDays[0].iso)} – ${formatDate(weekDays[6].iso)}`
-      : formatDate(toISO(cursor));
+      : `${cursor.getDate()} ${MONTHS[cursor.getMonth()]} ${cursor.getFullYear()}`;
+
+  const dayEvents = eventsByDate[toISO(cursor)] || [];
 
   return (
     <div className="space-y-4">
-      {/* Toolbar */}
-      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-card-subtle p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
-        <div className="flex items-center gap-2 flex-wrap">
-          <div className="inline-flex rounded-xl border border-slate-200 overflow-hidden bg-white">
-            <button
-              type="button"
-              onClick={() => moveCursor(-1)}
-              className="p-2 hover:bg-slate-50 text-slate-600 cursor-pointer"
-              aria-label="Previous"
-            >
-              <ChevronLeft className="h-4 w-4" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setCursor(new Date(`${TODAY_ISO}T00:00:00`))}
-              className="px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 border-x border-slate-200 cursor-pointer"
-            >
-              Today
-            </button>
-            <button
-              type="button"
-              onClick={() => moveCursor(1)}
-              className="p-2 hover:bg-slate-50 text-slate-600 cursor-pointer"
-              aria-label="Next"
-            >
-              <ChevronRight className="h-4 w-4" />
-            </button>
+      {/* Single White Card matching Exact Screenshot #5 */}
+      <section className="bg-white rounded-xl border border-slate-200/90 shadow-xs overflow-hidden">
+        {/* Card Header: Calendar left + Add button right */}
+        <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-4">
+            <h2 className="text-[13px] font-bold text-slate-900">Calendar</h2>
+            <div className="hidden sm:flex items-center gap-3 text-[11px] font-medium text-slate-500">
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-2 w-2 rounded-full bg-blue-600" />
+                Task
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-2 w-2 rounded-full bg-indigo-600" />
+                Site Visit
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-2 w-2 rounded-full bg-emerald-600" />
+                Event
+              </span>
+            </div>
           </div>
-          <h2 className="text-sm sm:text-base font-bold text-slate-900 ml-2">
-            {headerTitle}
-          </h2>
+          <Button variant="primary" size="sm" onClick={() => openAddEvent()}>
+            Add
+          </Button>
         </div>
 
-        <div className="flex items-center gap-2.5 flex-wrap">
-          <div className="inline-flex items-center gap-3 text-[11px] font-medium text-slate-600 mr-1">
-            <span className="inline-flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-full bg-blue-600" />
-              Task
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-full bg-violet-600" />
-              Site Visit
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-full bg-emerald-600" />
-              Event
-            </span>
-          </div>
-
-          <div className="inline-flex rounded-xl bg-slate-100 p-0.5 border border-slate-200">
-            {["month", "week", "day"].map((v) => (
+        {/* Sub-Toolbar: [Month | Week | Day] left · Date centered · [Previous | Today | Next] right */}
+        <div className="px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="inline-flex rounded-md border border-slate-200 overflow-hidden bg-white self-start">
+            {["month", "week", "day"].map((v, i) => (
               <button
                 key={v}
                 type="button"
                 onClick={() => setView(v)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold capitalize cursor-pointer transition-colors ${
+                className={`px-3 py-1.5 text-xs font-medium capitalize cursor-pointer transition-colors ${
+                  i > 0 ? "border-l border-slate-200" : ""
+                } ${
                   view === v
-                    ? "bg-white text-blue-700 shadow-xs"
-                    : "text-slate-600 hover:text-slate-900"
+                    ? "bg-blue-50 text-blue-700 font-semibold"
+                    : "text-slate-600 hover:bg-slate-50"
                 }`}
               >
                 {v}
@@ -302,181 +306,216 @@ export default function CalendarTab() {
             ))}
           </div>
 
-          <Button variant="primary" size="sm" onClick={() => openAddEvent()}>
-            <Plus className="h-3.5 w-3.5" />
-            <span>Add Event</span>
-          </Button>
-        </div>
-      </div>
+          <p className="text-xs sm:text-[13px] font-bold text-slate-900 sm:text-center">
+            {headerTitle}
+          </p>
 
-      {/* MONTH VIEW */}
-      {view === "month" && (
-        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-card-subtle overflow-hidden">
-          <div className="table-scroll">
-            <div className="min-w-[680px]">
-              <div className="grid grid-cols-7 bg-slate-50 border-b border-slate-100">
-                {DAYS.map((d) => (
-                  <div
-                    key={d}
-                    className="py-2.5 px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500 text-center"
-                  >
-                    {d}
+          <div className="inline-flex rounded-md border border-slate-200 overflow-hidden bg-white self-start sm:self-auto">
+            <button
+              type="button"
+              onClick={() => moveCursor(-1)}
+              className="px-3 py-1.5 text-xs font-medium text-blue-700 hover:bg-blue-50 cursor-pointer transition-colors"
+            >
+              Previous
+            </button>
+            <button
+              type="button"
+              onClick={() => setCursor(new Date(`${TODAY_ISO}T00:00:00`))}
+              className="px-3 py-1.5 text-xs font-semibold text-blue-700 hover:bg-blue-50 border-x border-slate-200 cursor-pointer transition-colors"
+            >
+              Today
+            </button>
+            <button
+              type="button"
+              onClick={() => moveCursor(1)}
+              className="px-3 py-1.5 text-xs font-medium text-blue-700 hover:bg-blue-50 cursor-pointer transition-colors"
+            >
+              Next
+            </button>
+          </div>
+        </div>
+
+        {/* Grid Body */}
+        <div className="px-4 pb-4">
+          {/* MONTH VIEW */}
+          {view === "month" && (
+            <div className="border border-slate-200 rounded-lg overflow-hidden">
+              <div className="table-scroll">
+                <div className="min-w-[680px]">
+                  <div className="grid grid-cols-7 bg-slate-50 border-b border-slate-200">
+                    {DAYS.map((d) => (
+                      <div
+                        key={d}
+                        className="py-2 px-3 text-[10.5px] font-bold uppercase tracking-wider text-slate-500 text-center"
+                      >
+                        {d}
+                      </div>
+                    ))}
                   </div>
-                ))}
-              </div>
-              <div className="grid grid-cols-7 divide-x divide-y divide-slate-100">
-                {monthCells.map((cell) => {
-                  const items = eventsByDate[cell.iso] || [];
-                  const isToday = cell.iso === TODAY_ISO;
-                  return (
-                    <div
-                      key={cell.iso}
-                      className={`min-h-[108px] p-2 flex flex-col gap-1 ${
-                        cell.inMonth ? "bg-white" : "bg-slate-50/50"
-                      }`}
-                    >
-                      <div className="flex items-center justify-between">
-                        <span
-                          className={`text-xs font-semibold h-6 w-6 rounded-full flex items-center justify-center ${
-                            isToday
-                              ? "bg-blue-600 text-white"
-                              : cell.inMonth
-                              ? "text-slate-800"
-                              : "text-slate-400"
+                  <div className="grid grid-cols-7 divide-x divide-y divide-slate-200">
+                    {monthCells.map((cell) => {
+                      const items = eventsByDate[cell.iso] || [];
+                      const isToday = cell.iso === TODAY_ISO;
+                      return (
+                        <div
+                          key={cell.iso}
+                          className={`min-h-[104px] p-2 flex flex-col gap-1 ${
+                            cell.inMonth ? "bg-white" : "bg-slate-50/60"
                           }`}
                         >
-                          {cell.date.getDate()}
-                        </span>
-                        {cell.inMonth && (
-                          <button
-                            type="button"
-                            onClick={() => openAddEvent(cell.iso)}
-                            className="opacity-0 hover:opacity-100 text-slate-400 hover:text-blue-600 p-0.5 rounded cursor-pointer transition-opacity"
-                            title="Add event"
+                          <div className="flex items-center justify-between">
+                            <span
+                              className={`text-xs font-semibold h-6 w-6 rounded-full flex items-center justify-center ${
+                                isToday
+                                  ? "bg-blue-600 text-white"
+                                  : cell.inMonth
+                                  ? "text-slate-800"
+                                  : "text-slate-400"
+                              }`}
+                            >
+                              {cell.date.getDate()}
+                            </span>
+                            {cell.inMonth && (
+                              <button
+                                type="button"
+                                onClick={() => openAddEvent(cell.iso)}
+                                className="opacity-0 hover:opacity-100 text-slate-400 hover:text-blue-600 p-0.5 rounded cursor-pointer transition-opacity"
+                                title="Add event"
+                              >
+                                <Plus className="h-3.5 w-3.5" />
+                              </button>
+                            )}
+                          </div>
+                          <div className="space-y-1">
+                            {items.slice(0, 3).map((ev) => (
+                              <button
+                                key={`${ev.source}-${ev.id}`}
+                                type="button"
+                                onClick={() => setSelectedEvent(ev)}
+                                className={`w-full text-left px-1.5 py-0.5 rounded border text-[10px] font-semibold truncate flex items-center gap-1 cursor-pointer transition-colors ${ev.colorClass}`}
+                              >
+                                <span className={`h-1.5 w-1.5 rounded-full shrink-0 ${ev.dotClass}`} />
+                                <span className="truncate">{ev.title}</span>
+                              </button>
+                            ))}
+                            {items.length > 3 && (
+                              <span className="text-[10px] font-medium text-slate-500 pl-1">
+                                +{items.length - 3} more
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* WEEK VIEW */}
+          {view === "week" && (
+            <div className="border border-slate-200 rounded-lg overflow-hidden">
+              <div className="grid grid-cols-1 md:grid-cols-7 divide-y md:divide-y-0 md:divide-x divide-slate-200">
+                {weekDays.map((day) => {
+                  const items = eventsByDate[day.iso] || [];
+                  const isToday = day.iso === TODAY_ISO;
+                  return (
+                    <div key={day.iso} className="min-h-[260px] p-2.5 flex flex-col gap-2">
+                      <div className="flex items-center justify-between pb-2 border-b border-slate-100">
+                        <div>
+                          <p className="text-[10px] font-semibold uppercase text-slate-400">
+                            {DAYS[day.date.getDay()]}
+                          </p>
+                          <p
+                            className={`text-xs font-bold ${
+                              isToday ? "text-blue-600" : "text-slate-900"
+                            }`}
                           >
-                            <Plus className="h-3.5 w-3.5" />
-                          </button>
-                        )}
+                            {day.date.getDate()} {MONTHS[day.date.getMonth()].slice(0, 3)}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => openAddEvent(day.iso)}
+                          className="p-1 rounded hover:bg-slate-100 text-slate-400 hover:text-blue-600 cursor-pointer"
+                        >
+                          <Plus className="h-3.5 w-3.5" />
+                        </button>
                       </div>
-                      <div className="space-y-1">
-                        {items.slice(0, 3).map((ev) => (
+                      {items.length === 0 ? (
+                        <p className="text-[11px] text-slate-400 italic mt-2">No events</p>
+                      ) : (
+                        items.map((ev) => (
                           <button
                             key={`${ev.source}-${ev.id}`}
                             type="button"
                             onClick={() => setSelectedEvent(ev)}
-                            className={`w-full text-left px-1.5 py-1 rounded-md border text-[10px] font-semibold truncate flex items-center gap-1 cursor-pointer transition-colors ${ev.colorClass}`}
+                            className={`w-full text-left p-2 rounded-lg border text-[11px] cursor-pointer transition-colors ${ev.colorClass}`}
                           >
-                            <span className={`h-1.5 w-1.5 rounded-full shrink-0 ${ev.dotClass}`} />
-                            <span className="truncate">{ev.title}</span>
+                            <p className="font-semibold truncate">{ev.title}</p>
+                            <p className="opacity-80 text-[10px] mt-0.5">{ev.time}</p>
                           </button>
-                        ))}
-                        {items.length > 3 && (
-                          <span className="text-[10px] font-medium text-slate-500 pl-1">
-                            +{items.length - 3} more
-                          </span>
-                        )}
-                      </div>
+                        ))
+                      )}
                     </div>
                   );
                 })}
               </div>
             </div>
-          </div>
-        </div>
-      )}
+          )}
 
-      {/* WEEK VIEW */}
-      {view === "week" && (
-        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-card-subtle overflow-hidden">
-          <div className="grid grid-cols-1 md:grid-cols-7 divide-y md:divide-y-0 md:divide-x divide-slate-100">
-            {weekDays.map((day) => {
-              const items = eventsByDate[day.iso] || [];
-              const isToday = day.iso === TODAY_ISO;
-              return (
-                <div key={day.iso} className="min-h-[240px] p-3 flex flex-col gap-2">
-                  <div className="flex items-center justify-between pb-2 border-b border-slate-100">
-                    <div>
-                      <p className="text-[10px] font-semibold uppercase text-slate-400">
-                        {DAYS[day.date.getDay()]}
-                      </p>
-                      <p
-                        className={`text-sm font-bold ${
-                          isToday ? "text-blue-600" : "text-slate-900"
-                        }`}
-                      >
-                        {day.date.getDate()} {MONTHS[day.date.getMonth()].slice(0, 3)}
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => openAddEvent(day.iso)}
-                      className="p-1 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-blue-600 cursor-pointer"
-                    >
-                      <Plus className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                  {items.length === 0 ? (
-                    <p className="text-[11px] text-slate-400 italic mt-2">No events</p>
-                  ) : (
-                    items.map((ev) => (
+          {/* DAY VIEW: Crisp Hour Slot Grid matching Exact Screenshot #5 */}
+          {view === "day" && (
+            <div className="border border-slate-200 rounded-lg divide-y divide-slate-200 overflow-hidden">
+              {DAY_HOURS.map((hr) => {
+                const slotEvents = dayEvents.filter((ev) => {
+                  const eh = parseEventHour(ev.time);
+                  if (hr === 7 && eh < 7) return true;
+                  if (hr === 21 && eh > 21) return true;
+                  return eh === hr;
+                });
+                const timeDefault = `${String(hr).padStart(2, "0")}:00`;
+                return (
+                  <div
+                    key={hr}
+                    className="group min-h-[82px] px-3.5 py-2.5 flex flex-col gap-2 hover:bg-slate-50/50 transition-colors"
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-bold text-slate-800">
+                        {formatHourLabel(hr)}
+                      </span>
                       <button
-                        key={`${ev.source}-${ev.id}`}
                         type="button"
-                        onClick={() => setSelectedEvent(ev)}
-                        className={`w-full text-left p-2 rounded-xl border text-[11px] cursor-pointer transition-colors ${ev.colorClass}`}
+                        onClick={() => openAddEvent(toISO(cursor), timeDefault)}
+                        className="opacity-0 group-hover:opacity-100 text-[11px] font-medium text-blue-600 hover:underline cursor-pointer transition-opacity"
                       >
-                        <p className="font-semibold truncate">{ev.title}</p>
-                        <p className="opacity-80 text-[10px] mt-0.5">{ev.time}</p>
+                        + Add
                       </button>
-                    ))
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      )}
-
-      {/* DAY VIEW */}
-      {view === "day" && (
-        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-card-subtle p-5 space-y-3">
-          {(eventsByDate[toISO(cursor)] || []).length === 0 ? (
-            <div className="text-center py-12 space-y-3">
-              <p className="text-sm font-semibold text-slate-700">
-                No scheduled events on {formatDate(toISO(cursor))}
-              </p>
-              <Button variant="soft" size="sm" onClick={() => openAddEvent(toISO(cursor))}>
-                <Plus className="h-3.5 w-3.5" />
-                Add Event for This Day
-              </Button>
-            </div>
-          ) : (
-            (eventsByDate[toISO(cursor)] || [])
-              .sort((a, b) => (a.time || "").localeCompare(b.time || ""))
-              .map((ev) => (
-                <button
-                  key={`${ev.source}-${ev.id}`}
-                  type="button"
-                  onClick={() => setSelectedEvent(ev)}
-                  className="w-full text-left p-4 rounded-xl border border-slate-200 hover:border-blue-300 bg-slate-50/40 hover:bg-white transition-all flex items-center justify-between gap-4 cursor-pointer"
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <span className={`h-3 w-3 rounded-full shrink-0 ${ev.dotClass}`} />
-                    <div className="min-w-0">
-                      <p className="text-sm font-semibold text-slate-900 truncate">
-                        {ev.title}
-                      </p>
-                      <p className="text-xs text-slate-500 mt-0.5">
-                        {ev.time} · {ev.project} · {ev.assignedTo}
-                      </p>
                     </div>
+                    {slotEvents.length > 0 && (
+                      <div className="flex flex-wrap gap-2">
+                        {slotEvents.map((ev) => (
+                          <button
+                            key={`${ev.source}-${ev.id}`}
+                            type="button"
+                            onClick={() => setSelectedEvent(ev)}
+                            className={`text-left px-2.5 py-1.5 rounded-lg border text-xs font-medium flex items-center gap-2 cursor-pointer transition-colors ${ev.colorClass}`}
+                          >
+                            <span className={`h-2 w-2 rounded-full shrink-0 ${ev.dotClass}`} />
+                            <span className="font-semibold">{ev.title}</span>
+                            <span className="text-[10px] opacity-80">{ev.time}</span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
                   </div>
-                  <StatusBadge label={ev.kind} />
-                </button>
-              ))
+                );
+              })}
+            </div>
           )}
         </div>
-      )}
+      </section>
 
       {/* Event Detail Drawer */}
       <Drawer

@@ -3,32 +3,9 @@
 import { createContext, useContext, useState, useEffect } from "react";
 import { storage } from "@/utils/storage";
 import { authService } from "@/services/auth.service";
+import { isTokenExpired } from "@/utils/token";
 
 const AuthContext = createContext(null);
-
-const DEMO_CLIENT_USER = {
-  id: "USR-CLIENT-01",
-  name: "Aarav Mehta",
-  email: "admin@crmsoftware.demo",
-  role: "admin",
-  designation: "Client Admin",
-  company: "Skyline Developers LLP",
-  isAdmin: true,
-  isSuperAdmin: false,
-  demoMode: true,
-};
-
-const DEMO_SUPER_ADMIN_USER = {
-  id: "USR-SUPER-01",
-  name: "Vikram Rathore",
-  email: "superadmin@crmsoftware.demo",
-  role: "super-admin",
-  designation: "Super Admin",
-  company: "CRM Software HQ",
-  isAdmin: true,
-  isSuperAdmin: true,
-  demoMode: true,
-};
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
@@ -39,12 +16,32 @@ export function AuthProvider({ children }) {
     let active = true;
     queueMicrotask(() => {
       if (!active) return;
+
+      // Clear any leftover demo storage keys from earlier preview builds
+      try {
+        localStorage.removeItem("crm_software_demo_state_v2");
+        localStorage.removeItem("crm_software_demo_state_v3");
+        localStorage.removeItem("buildesk_demo_crm_state_v1");
+      } catch {
+        // ignore
+      }
+
       const savedToken = storage.getToken();
       const savedUser = storage.getUser();
-      if (savedToken && savedUser) {
+
+      // Reject stale demo tokens automatically so user signs in with the real backend API
+      if (
+        savedToken &&
+        !String(savedToken).startsWith("demo-") &&
+        !isTokenExpired(savedToken) &&
+        savedUser
+      ) {
         setToken(savedToken);
         setUser(savedUser);
       } else {
+        if (savedToken && String(savedToken).startsWith("demo-")) {
+          storage.clearAuth();
+        }
         setUser(null);
         setToken(null);
       }
@@ -63,84 +60,56 @@ export function AuthProvider({ children }) {
   }, []);
 
   /**
-   * Frontend-only simulated sign-in supporting both Client Admin & Super Admin portals.
+   * Real backend authentication via NEXT_PUBLIC_API_BASE_URL (/api/v1/auth/login).
    */
-  const login = async ({ email, password, portal = "client", rememberMe = true }) => {
+  const login = async ({ email, password }) => {
     setIsLoading(true);
-    await new Promise((r) => setTimeout(r, 550));
+    try {
+      const result = await authService.login({ email: email.trim(), password });
+      if (result.success) {
+        const rawUser = result.user || {};
+        const roleStr = String(result.role || rawUser.role || "")
+          .toLowerCase()
+          .trim()
+          .replace(/_/g, "-");
+        const isSuper =
+          roleStr === "super-admin" ||
+          roleStr === "superadmin" ||
+          Boolean(rawUser.isSuperAdmin);
 
-    const identifier = String(email || "").trim();
-    const pwd = String(password || "");
+        const normalizedUser = {
+          ...rawUser,
+          role: isSuper ? "super-admin" : roleStr || "admin",
+          isSuperAdmin: isSuper,
+          isAdmin: isSuper || roleStr.includes("admin") || Boolean(rawUser.isAdmin),
+        };
 
-    if (!identifier || !pwd) {
+        storage.setUser(normalizedUser);
+        setToken(result.token);
+        setUser(normalizedUser);
+        setIsLoading(false);
+
+        return {
+          success: true,
+          user: normalizedUser,
+          token: result.token,
+          role: normalizedUser.role,
+          redirectPath: isSuper ? "/super-admin/dashboard" : "/admin/dashboard",
+        };
+      }
+
       setIsLoading(false);
       return {
         success: false,
-        error: "Please enter both email/username and password.",
+        error: result.error || "Invalid credentials or server unavailable.",
       };
-    }
-
-    if (pwd.length < 4) {
+    } catch (err) {
       setIsLoading(false);
       return {
         success: false,
-        error: "Password must be at least 4 characters (demo validation).",
+        error: err?.message || "Unable to reach the backend API.",
       };
     }
-
-    const isSuper = portal === "super-admin" || identifier.toLowerCase().includes("superadmin");
-    const base = isSuper ? DEMO_SUPER_ADMIN_USER : DEMO_CLIENT_USER;
-
-    const displayName = identifier.includes("@")
-      ? identifier
-          .split("@")[0]
-          .replace(/[._-]+/g, " ")
-          .replace(/\b\w/g, (c) => c.toUpperCase())
-      : identifier;
-
-    const isDefaultEmail =
-      identifier.toLowerCase() === "admin@crmsoftware.demo" ||
-      identifier.toLowerCase() === "superadmin@crmsoftware.demo";
-
-    const demoUser = {
-      ...base,
-      name: isDefaultEmail ? base.name : displayName,
-      email: identifier.includes("@") ? identifier : `${identifier}@crmsoftware.demo`,
-      rememberMe,
-    };
-    const demoToken = `demo-crm-token-${isSuper ? "sa" : "cl"}-${Date.now()}`;
-
-    storage.setToken(demoToken);
-    storage.setUser(demoUser);
-    setToken(demoToken);
-    setUser(demoUser);
-    setIsLoading(false);
-
-    return {
-      success: true,
-      user: demoUser,
-      token: demoToken,
-      role: demoUser.role,
-      redirectPath: isSuper ? "/super-admin/dashboard" : "/admin/dashboard",
-    };
-  };
-
-  /**
-   * Instant frontend demo portal switch (e.g., Super Admin viewing Client Admin CRM)
-   */
-  const switchDemoPortal = (target = "client", companyName) => {
-    const isSuper = target === "super-admin";
-    const base = isSuper ? DEMO_SUPER_ADMIN_USER : DEMO_CLIENT_USER;
-    const nextUser = {
-      ...base,
-      company: companyName || base.company,
-    };
-    const demoToken = `demo-crm-token-${isSuper ? "sa" : "cl"}-${Date.now()}`;
-    storage.setToken(demoToken);
-    storage.setUser(nextUser);
-    setToken(demoToken);
-    setUser(nextUser);
-    return isSuper ? "/super-admin/dashboard" : "/admin/dashboard";
   };
 
   const logout = () => {
@@ -151,7 +120,8 @@ export function AuthProvider({ children }) {
 
   const updateDemoUser = (patch) => {
     setUser((prev) => {
-      const next = { ...(prev || DEMO_CLIENT_USER), ...patch };
+      if (!prev) return prev;
+      const next = { ...prev, ...patch };
       storage.setUser(next);
       return next;
     });
@@ -160,13 +130,12 @@ export function AuthProvider({ children }) {
   const value = {
     user,
     token,
-    role: user?.role || "admin",
+    role: user?.role || "",
     isSuperAdmin: Boolean(user?.isSuperAdmin || user?.role === "super-admin"),
     isAuthenticated: Boolean(token),
     isLoading,
     login,
     logout,
-    switchDemoPortal,
     updateDemoUser,
     authService,
   };

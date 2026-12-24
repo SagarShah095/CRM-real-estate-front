@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { useState, useMemo, useRef, useEffect } from "react";
+import Link from "next/link";
 import { useDemoData } from "@/context/DemoDataContext";
 import { useToast } from "@/context/ToastContext";
 import {
@@ -12,24 +13,25 @@ import {
   VISIT_FREQUENCIES,
   ENTITY_TYPES,
 } from "@/data/mockData";
-import { formatDate } from "@/utils/formatters";
-import { KpiCard } from "@/components/ui/Card";
+import { downloadCSV, formatDate } from "@/utils/formatters";
 import Button from "@/components/ui/Button";
 import StatusBadge from "@/components/ui/Badge";
 import FilterPanel from "@/components/ui/FilterPanel";
 import DataTable, { RowActionMenu } from "@/components/ui/DataTable";
+import Drawer from "@/components/ui/Drawer";
 import Modal from "@/components/ui/Modal";
 import { FormField, Input, Select, Textarea } from "@/components/ui/FormFields";
+import { BarChart } from "@/components/ui/Charts";
 import ConfirmationModal from "@/components/common/ConfirmationModal";
 import {
   MapPin,
-  Clock,
-  AlertCircle,
-  CheckCircle2,
-  Plus,
+  CalendarClock,
+  Hourglass,
+  Check,
+  Filter,
+  ChevronDown,
   Pencil,
   Trash2,
-  Check,
 } from "lucide-react";
 
 const EMPTY_FILTERS = {
@@ -68,6 +70,28 @@ const EMPTY_FORM = {
   status: "Upcoming",
 };
 
+function VisitKpiBox({ label, value, icon: Icon, iconTone, active, onClick }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={`w-full text-left bg-white rounded-xl border px-4 py-3.5 flex items-center justify-between gap-3 transition-all cursor-pointer ${
+        active
+          ? "border-blue-500 ring-2 ring-blue-500/15 shadow-sm"
+          : "border-slate-200/90 hover:border-blue-300 shadow-2xs"
+      }`}
+    >
+      <div className="min-w-0">
+        <p className="text-[11px] font-medium text-slate-500 truncate">{label}</p>
+        <p className="text-2xl font-bold text-slate-900 leading-none mt-1.5">{value}</p>
+      </div>
+      <div className={`h-9 w-9 rounded-lg flex items-center justify-center shrink-0 ${iconTone}`}>
+        <Icon className="h-[18px] w-[18px]" />
+      </div>
+    </button>
+  );
+}
+
 export default function SiteVisitsTab() {
   const { toast } = useToast();
   const {
@@ -80,15 +104,28 @@ export default function SiteVisitsTab() {
     deleteItem,
   } = useDemoData();
 
+  const [showFilters, setShowFilters] = useState(false);
   const [draftFilters, setDraftFilters] = useState(EMPTY_FILTERS);
   const [filters, setFilters] = useState(EMPTY_FILTERS);
   const [kpiQuick, setKpiQuick] = useState("");
+  const [moreOpen, setMoreOpen] = useState(false);
+  const moreRef = useRef(null);
 
-  const [modalOpen, setModalOpen] = useState(false);
+  const [drawerOpen, setDrawerOpen] = useState(false);
   const [editing, setEditing] = useState(null);
   const [form, setForm] = useState(EMPTY_FORM);
   const [errors, setErrors] = useState({});
   const [deleteTarget, setDeleteTarget] = useState(null);
+  const [analysisOpen, setAnalysisOpen] = useState(false);
+
+  useEffect(() => {
+    if (!moreOpen) return;
+    const h = (e) => {
+      if (moreRef.current && !moreRef.current.contains(e.target)) setMoreOpen(false);
+    };
+    document.addEventListener("mousedown", h);
+    return () => document.removeEventListener("mousedown", h);
+  }, [moreOpen]);
 
   const kpis = useMemo(
     () => ({
@@ -168,7 +205,7 @@ export default function SiteVisitsTab() {
       assignedTo: agents[0]?.name || "",
     });
     setErrors({});
-    setModalOpen(true);
+    setDrawerOpen(true);
   };
 
   const openEdit = (visit) => {
@@ -190,11 +227,11 @@ export default function SiteVisitsTab() {
       status: visit.status || "Upcoming",
     });
     setErrors({});
-    setModalOpen(true);
+    setDrawerOpen(true);
   };
 
-  const handleSave = (e) => {
-    e.preventDefault();
+  const handleSave = async (e) => {
+    e?.preventDefault();
     const errs = {};
     if (!form.title.trim()) errs.title = "Visit title is required.";
     if (!form.leadId) errs.leadId = "Select a lead.";
@@ -206,7 +243,7 @@ export default function SiteVisitsTab() {
     const leadObj = leads.find((l) => l.id === form.leadId);
     const agentObj = agents.find((a) => a.name === form.assignedTo);
 
-    upsertItem(
+    const res = await upsertItem(
       "siteVisits",
       {
         ...(editing || {}),
@@ -216,18 +253,25 @@ export default function SiteVisitsTab() {
         mobile: leadObj?.mobile || editing?.mobile || "—",
         source: leadObj?.source || editing?.source || "Walk-In",
         leadStage: leadObj?.stage || editing?.leadStage || "Site Visit Scheduled",
-        preSalesAgent: leadObj?.preSalesAgent || "Neha Kulkarni",
-        assignedBy: editing?.assignedBy || "Aarav Mehta",
-        sourcingManager: form.channelPartner !== "Direct" ? "Rohan Kapoor" : "—",
-        team: agentObj?.team || "Sales Alpha",
-        entityType: "Lead",
+        preSalesAgent: leadObj?.preSalesAgent || "—",
+        assignedBy: editing?.assignedBy || "Admin",
+        sourcingManager: editing?.sourcingManager || "—",
+        team: agentObj?.team || editing?.team || "—",
+        entityType: editing?.entityType || "LEAD",
       },
       "SV"
     );
-    toast.success(
-      editing ? "Site visit updated." : "Site visit scheduled (demo state)."
-    );
-    setModalOpen(false);
+    if (res?.success === false) {
+      toast.error(res.message || "Failed to save site visit.");
+      return;
+    }
+    toast.success(editing ? "Site visit updated." : "Site visit scheduled.");
+    setDrawerOpen(false);
+  };
+
+  const handleExport = () => {
+    downloadCSV("crm-software-site-visits.csv", filteredVisits);
+    toast.success("Site visits exported to CSV.");
   };
 
   const columns = [
@@ -241,22 +285,40 @@ export default function SiteVisitsTab() {
       key: "leadName",
       label: "Lead",
       sortable: true,
-      render: (r) => <span className="font-semibold text-slate-900">{r.leadName}</span>,
+      render: (r) =>
+        r.leadId ? (
+          <Link
+            href={`/admin/crm/leads/${r.leadId}`}
+            onClick={(e) => e.stopPropagation()}
+            className="text-blue-600 hover:underline font-medium"
+          >
+            {r.leadName}
+          </Link>
+        ) : (
+          <span className="font-medium text-slate-900">{r.leadName}</span>
+        ),
     },
     { key: "mobile", label: "Mobile" },
-    { key: "category", label: "Category" },
+    {
+      key: "category",
+      label: "Category",
+      render: (r) => (
+        <StatusBadge
+          label={String(r.entityType || r.category || "LEAD").toUpperCase()}
+          tone="blue"
+        />
+      ),
+    },
     { key: "visitFrequency", label: "Visit Frequency" },
     { key: "project", label: "Project" },
     {
       key: "scheduleDate",
       label: "Schedule Date",
       sortable: true,
-      render: (r) => (
-        <div>
-          <p className="font-medium text-slate-800">{formatDate(r.scheduleDate)}</p>
-          <p className="text-[11px] text-slate-400">{r.scheduleTime}</p>
-        </div>
-      ),
+      render: (r) =>
+        `${formatDate(r.scheduleDate)}${
+          r.scheduleTime && r.scheduleTime !== "—" ? `, ${r.scheduleTime}` : ""
+        }`,
     },
     {
       key: "title",
@@ -277,18 +339,26 @@ export default function SiteVisitsTab() {
       ),
     },
     { key: "assignedBy", label: "Assigned By" },
-    { key: "assignedTo", label: "Assigned To" },
-    { key: "preSalesAgent", label: "Pre-Sales Agent" },
+    {
+      key: "assignedTo",
+      label: "Assigned To",
+      render: (r) => <span className="font-semibold text-slate-900">{r.assignedTo}</span>,
+    },
+    { key: "preSalesAgent", label: "Pre Sales Agent" },
     { key: "channelPartner", label: "Channel Partner" },
     {
       key: "cpPresent",
-      label: "CP Present",
+      label: "Is CP Present",
       render: (r) => <StatusBadge label={r.cpPresent} />,
+    },
+    {
+      key: "siteVisitStatus",
+      label: "Status",
+      render: (r) => <StatusBadge label={r.siteVisitStatus || r.status || "Scheduled"} />,
     },
     {
       key: "action",
       label: "Action",
-      align: "right",
       render: (r) => (
         <RowActionMenu
           items={[
@@ -321,216 +391,290 @@ export default function SiteVisitsTab() {
     },
   ];
 
+  const analysisData = useMemo(() => {
+    const map = {};
+    siteVisits.forEach((v) => {
+      const key = v.project || "Unassigned";
+      map[key] = (map[key] || 0) + 1;
+    });
+    return Object.entries(map).map(([label, value]) => ({ label, value }));
+  }, [siteVisits]);
+
   return (
-    <div className="space-y-5">
-      {/* KPI Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-        <KpiCard
-          label="Today's Site Visits"
+    <div className="space-y-4">
+      {/* 4 Compact Horizontal KPI Boxes (Exact Screenshot #4) */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <VisitKpiBox
+          label="Today's Site Visit"
           value={kpis.today}
           icon={MapPin}
-          accent="blue"
+          iconTone="bg-blue-50 text-blue-600"
           active={kpiQuick === "today"}
           onClick={() => setKpiQuick((v) => (v === "today" ? "" : "today"))}
         />
-        <KpiCard
-          label="Upcoming Site Visits"
+        <VisitKpiBox
+          label="Upcoming Site Visit"
           value={kpis.upcoming}
-          icon={Clock}
-          accent="violet"
+          icon={CalendarClock}
+          iconTone="bg-emerald-50 text-emerald-600"
           active={kpiQuick === "upcoming"}
           onClick={() => setKpiQuick((v) => (v === "upcoming" ? "" : "upcoming"))}
         />
-        <KpiCard
-          label="Pending Site Visits"
+        <VisitKpiBox
+          label="Pending Site Visit"
           value={kpis.pending}
-          icon={AlertCircle}
-          accent="amber"
+          icon={Hourglass}
+          iconTone="bg-indigo-50 text-indigo-600"
           active={kpiQuick === "pending"}
           onClick={() => setKpiQuick((v) => (v === "pending" ? "" : "pending"))}
         />
-        <KpiCard
-          label="Completed Site Visits"
+        <VisitKpiBox
+          label="Completed Site Visit"
           value={kpis.completed}
-          icon={CheckCircle2}
-          accent="emerald"
+          icon={Check}
+          iconTone="bg-amber-50 text-amber-600"
           active={kpiQuick === "completed"}
           onClick={() => setKpiQuick((v) => (v === "completed" ? "" : "completed"))}
         />
       </div>
 
-      {/* 16 Filters */}
-      <FilterPanel
-        title="Site Visit Filters (16)"
-        activeCount={activeFilterCount}
-        onSearch={() => setFilters(draftFilters)}
-        onClear={() => {
-          setDraftFilters(EMPTY_FILTERS);
-          setFilters(EMPTY_FILTERS);
-          setKpiQuick("");
-        }}
-        extraActions={
-          <Button variant="primary" size="sm" onClick={openCreate}>
-            <Plus className="h-3.5 w-3.5" />
-            <span>Add Site Visit</span>
-          </Button>
-        }
-      >
-        <FormField label="Project">
-          <Select
-            placeholder="All Projects"
-            value={draftFilters.project}
-            onChange={(e) => setDraftFilters((p) => ({ ...p, project: e.target.value }))}
-            options={projects.map((p) => p.name)}
-          />
-        </FormField>
-        <FormField label="Lead Stage">
-          <Select
-            placeholder="All Stages"
-            value={draftFilters.leadStage}
-            onChange={(e) => setDraftFilters((p) => ({ ...p, leadStage: e.target.value }))}
-            options={LEAD_STAGES}
-          />
-        </FormField>
-        <FormField label="Source">
-          <Select
-            placeholder="All Sources"
-            value={draftFilters.source}
-            onChange={(e) => setDraftFilters((p) => ({ ...p, source: e.target.value }))}
-            options={LEAD_SOURCES}
-          />
-        </FormField>
-        <FormField label="Pre-Sales Agent">
-          <Select
-            placeholder="All Pre-Sales"
-            value={draftFilters.preSalesAgent}
-            onChange={(e) => setDraftFilters((p) => ({ ...p, preSalesAgent: e.target.value }))}
-            options={agents.map((a) => a.name)}
-          />
-        </FormField>
-        <FormField label="Teams">
-          <Select
-            placeholder="All Teams"
-            value={draftFilters.team}
-            onChange={(e) => setDraftFilters((p) => ({ ...p, team: e.target.value }))}
-            options={TEAMS}
-          />
-        </FormField>
-        <FormField label="Assigned To">
-          <Select
-            placeholder="All Agents"
-            value={draftFilters.assignedTo}
-            onChange={(e) => setDraftFilters((p) => ({ ...p, assignedTo: e.target.value }))}
-            options={agents.map((a) => a.name)}
-          />
-        </FormField>
-        <FormField label="Channel Partner">
-          <Select
-            placeholder="All Partners"
-            value={draftFilters.channelPartner}
-            onChange={(e) => setDraftFilters((p) => ({ ...p, channelPartner: e.target.value }))}
-            options={["Direct", ...channelPartners.map((c) => c.name)]}
-          />
-        </FormField>
-        <FormField label="Sourcing Manager">
-          <Select
-            placeholder="All Managers"
-            value={draftFilters.sourcingManager}
-            onChange={(e) => setDraftFilters((p) => ({ ...p, sourcingManager: e.target.value }))}
-            options={["Rohan Kapoor", "Kavita Verma"]}
-          />
-        </FormField>
-        <FormField label="Status">
-          <Select
-            placeholder="All Statuses"
-            value={draftFilters.status}
-            onChange={(e) => setDraftFilters((p) => ({ ...p, status: e.target.value }))}
-            options={["Pending", "Upcoming", "Completed"]}
-          />
-        </FormField>
-        <FormField label="Site Visit Status">
-          <Select
-            placeholder="All Visit Statuses"
-            value={draftFilters.siteVisitStatus}
-            onChange={(e) => setDraftFilters((p) => ({ ...p, siteVisitStatus: e.target.value }))}
-            options={["Scheduled", "Completed", "Rescheduled", "No Show"]}
-          />
-        </FormField>
-        <FormField label="Site Visit Type">
-          <Select
-            placeholder="All Types"
-            value={draftFilters.siteVisitType}
-            onChange={(e) => setDraftFilters((p) => ({ ...p, siteVisitType: e.target.value }))}
-            options={SITE_VISIT_TYPES}
-          />
-        </FormField>
-        <FormField label="Entity Type">
-          <Select
-            placeholder="All Entities"
-            value={draftFilters.entityType}
-            onChange={(e) => setDraftFilters((p) => ({ ...p, entityType: e.target.value }))}
-            options={ENTITY_TYPES}
-          />
-        </FormField>
-        <FormField label="Assigned By">
-          <Select
-            placeholder="Anyone"
-            value={draftFilters.assignedBy}
-            onChange={(e) => setDraftFilters((p) => ({ ...p, assignedBy: e.target.value }))}
-            options={agents.map((a) => a.name)}
-          />
-        </FormField>
-        <FormField label="Visit Frequency">
-          <Select
-            placeholder="All Frequencies"
-            value={draftFilters.visitFrequency}
-            onChange={(e) => setDraftFilters((p) => ({ ...p, visitFrequency: e.target.value }))}
-            options={VISIT_FREQUENCIES}
-          />
-        </FormField>
-        <FormField label="CP Present">
-          <Select
-            placeholder="Either"
-            value={draftFilters.cpPresent}
-            onChange={(e) => setDraftFilters((p) => ({ ...p, cpPresent: e.target.value }))}
-            options={["Yes", "No"]}
-          />
-        </FormField>
-        <FormField label="Date Range">
-          <Select
-            placeholder="All Dates"
-            value={draftFilters.dateRange}
-            onChange={(e) => setDraftFilters((p) => ({ ...p, dateRange: e.target.value }))}
-            options={[
-              { value: "today", label: "Today" },
-              { value: "upcoming", label: "Upcoming" },
-              { value: "past", label: "Past Dates" },
-            ]}
-          />
-        </FormField>
-      </FilterPanel>
+      {/* Expandable 16-Filter Panel */}
+      {showFilters && (
+        <FilterPanel
+          title="Site Visit Filters"
+          defaultExpanded
+          collapsible={false}
+          activeCount={activeFilterCount}
+          onSearch={() => setFilters(draftFilters)}
+          onClear={() => {
+            setDraftFilters(EMPTY_FILTERS);
+            setFilters(EMPTY_FILTERS);
+            setKpiQuick("");
+          }}
+        >
+          <FormField label="Project">
+            <Select
+              placeholder="All Projects"
+              value={draftFilters.project}
+              onChange={(e) => setDraftFilters((p) => ({ ...p, project: e.target.value }))}
+              options={projects.map((p) => p.name)}
+            />
+          </FormField>
+          <FormField label="Lead Stage">
+            <Select
+              placeholder="All Stages"
+              value={draftFilters.leadStage}
+              onChange={(e) => setDraftFilters((p) => ({ ...p, leadStage: e.target.value }))}
+              options={LEAD_STAGES}
+            />
+          </FormField>
+          <FormField label="Source">
+            <Select
+              placeholder="All Sources"
+              value={draftFilters.source}
+              onChange={(e) => setDraftFilters((p) => ({ ...p, source: e.target.value }))}
+              options={LEAD_SOURCES}
+            />
+          </FormField>
+          <FormField label="Pre-Sales Agent">
+            <Select
+              placeholder="All Pre-Sales"
+              value={draftFilters.preSalesAgent}
+              onChange={(e) => setDraftFilters((p) => ({ ...p, preSalesAgent: e.target.value }))}
+              options={agents.map((a) => a.name)}
+            />
+          </FormField>
+          <FormField label="Teams">
+            <Select
+              placeholder="All Teams"
+              value={draftFilters.team}
+              onChange={(e) => setDraftFilters((p) => ({ ...p, team: e.target.value }))}
+              options={TEAMS}
+            />
+          </FormField>
+          <FormField label="Assigned To">
+            <Select
+              placeholder="All Agents"
+              value={draftFilters.assignedTo}
+              onChange={(e) => setDraftFilters((p) => ({ ...p, assignedTo: e.target.value }))}
+              options={agents.map((a) => a.name)}
+            />
+          </FormField>
+          <FormField label="Channel Partner">
+            <Select
+              placeholder="All Partners"
+              value={draftFilters.channelPartner}
+              onChange={(e) => setDraftFilters((p) => ({ ...p, channelPartner: e.target.value }))}
+              options={["Direct", ...channelPartners.map((c) => c.name)]}
+            />
+          </FormField>
+          <FormField label="Sourcing Manager">
+            <Select
+              placeholder="All Managers"
+              value={draftFilters.sourcingManager}
+              onChange={(e) => setDraftFilters((p) => ({ ...p, sourcingManager: e.target.value }))}
+              options={agents.map((a) => a.name)}
+            />
+          </FormField>
+          <FormField label="Status">
+            <Select
+              placeholder="All Statuses"
+              value={draftFilters.status}
+              onChange={(e) => setDraftFilters((p) => ({ ...p, status: e.target.value }))}
+              options={["Pending", "Upcoming", "Completed"]}
+            />
+          </FormField>
+          <FormField label="Site Visit Status">
+            <Select
+              placeholder="All Visit Statuses"
+              value={draftFilters.siteVisitStatus}
+              onChange={(e) => setDraftFilters((p) => ({ ...p, siteVisitStatus: e.target.value }))}
+              options={["Scheduled", "Completed", "Rescheduled", "No Show"]}
+            />
+          </FormField>
+          <FormField label="Site Visit Type">
+            <Select
+              placeholder="All Types"
+              value={draftFilters.siteVisitType}
+              onChange={(e) => setDraftFilters((p) => ({ ...p, siteVisitType: e.target.value }))}
+              options={SITE_VISIT_TYPES}
+            />
+          </FormField>
+          <FormField label="Entity Type">
+            <Select
+              placeholder="All Entities"
+              value={draftFilters.entityType}
+              onChange={(e) => setDraftFilters((p) => ({ ...p, entityType: e.target.value }))}
+              options={ENTITY_TYPES}
+            />
+          </FormField>
+          <FormField label="Assigned By">
+            <Select
+              placeholder="Anyone"
+              value={draftFilters.assignedBy}
+              onChange={(e) => setDraftFilters((p) => ({ ...p, assignedBy: e.target.value }))}
+              options={agents.map((a) => a.name)}
+            />
+          </FormField>
+          <FormField label="Visit Frequency">
+            <Select
+              placeholder="All Frequencies"
+              value={draftFilters.visitFrequency}
+              onChange={(e) => setDraftFilters((p) => ({ ...p, visitFrequency: e.target.value }))}
+              options={VISIT_FREQUENCIES}
+            />
+          </FormField>
+          <FormField label="CP Present">
+            <Select
+              placeholder="Either"
+              value={draftFilters.cpPresent}
+              onChange={(e) => setDraftFilters((p) => ({ ...p, cpPresent: e.target.value }))}
+              options={["Yes", "No"]}
+            />
+          </FormField>
+          <FormField label="Date Range">
+            <Select
+              placeholder="All Dates"
+              value={draftFilters.dateRange}
+              onChange={(e) => setDraftFilters((p) => ({ ...p, dateRange: e.target.value }))}
+              options={[
+                { value: "today", label: "Today" },
+                { value: "upcoming", label: "Upcoming" },
+                { value: "past", label: "Past Dates" },
+              ]}
+            />
+          </FormField>
+        </FilterPanel>
+      )}
 
-      {/* Table */}
+      {/* Dense Site Visits Table Card */}
       <DataTable
+        title="Site Visits"
+        subtitle="Plan and track your site visits in one place."
         columns={columns}
         data={filteredVisits}
-        searchPlaceholder="Search lead, project, channel partner, remark..."
         searchKeys={["leadName", "mobile", "project", "channelPartner", "title", "remark"]}
+        headerActions={
+          <>
+            <Button variant="primary" size="sm" onClick={openCreate}>
+              Add Site Visit
+            </Button>
+            <Button variant="secondary" size="sm" onClick={() => setAnalysisOpen(true)}>
+              Analysis
+            </Button>
+            <div className="relative inline-flex" ref={moreRef}>
+              <div className="inline-flex rounded-lg border border-slate-200 overflow-hidden bg-white">
+                <button
+                  type="button"
+                  onClick={handleExport}
+                  className="px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                >
+                  Export
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setMoreOpen((v) => !v)}
+                  className="px-1.5 border-l border-slate-200 hover:bg-slate-50 text-slate-500 cursor-pointer"
+                  aria-label="More actions"
+                >
+                  <ChevronDown className="h-3.5 w-3.5" />
+                </button>
+              </div>
+              {moreOpen && (
+                <div className="absolute right-0 top-full mt-1 w-48 bg-white border border-slate-200 rounded-lg shadow-xl p-1 z-50">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFilters({ ...EMPTY_FILTERS, cpPresent: "Yes" });
+                      setMoreOpen(false);
+                    }}
+                    className="w-full text-left px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-blue-50 hover:text-blue-700 rounded-md cursor-pointer"
+                  >
+                    CP Present Only
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFilters({ ...EMPTY_FILTERS, siteVisitStatus: "Completed" });
+                      setMoreOpen(false);
+                    }}
+                    className="w-full text-left px-3 py-1.5 text-xs font-medium text-emerald-700 hover:bg-emerald-50 rounded-md cursor-pointer"
+                  >
+                    Completed Visits
+                  </button>
+                </div>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowFilters((v) => !v)}
+              className={`h-8 w-8 rounded-lg border flex items-center justify-center cursor-pointer transition-colors ${
+                showFilters || activeFilterCount > 0
+                  ? "bg-blue-600 border-blue-600 text-white"
+                  : "bg-blue-50 border-blue-200 text-blue-700 hover:bg-blue-100"
+              }`}
+              title="Toggle filters"
+            >
+              <Filter className="h-3.5 w-3.5" />
+            </button>
+          </>
+        }
       />
 
-      {/* Add / Edit Modal */}
-      <Modal
-        isOpen={modalOpen}
-        onClose={() => setModalOpen(false)}
+      {/* Right Slide-Over Add / Edit Site Visit Drawer */}
+      <Drawer
+        isOpen={drawerOpen}
+        onClose={() => setDrawerOpen(false)}
         title={editing ? "Edit Site Visit" : "Schedule Site Visit"}
-        subtitle="Frontend-only demo record — persisted in localStorage."
+        placement="top-right"
+        size="lg"
         footer={
           <>
-            <Button variant="secondary" onClick={() => setModalOpen(false)}>
-              Cancel
+            <Button variant="primary" size="sm" onClick={handleSave}>
+              {editing ? "Save Changes" : "Submit"}
             </Button>
-            <Button variant="primary" onClick={handleSave}>
-              {editing ? "Save Changes" : "Schedule Visit"}
+            <Button variant="secondary" size="sm" onClick={() => setDrawerOpen(false)}>
+              Cancel
             </Button>
           </>
         }
@@ -538,7 +682,7 @@ export default function SiteVisitsTab() {
         <form onSubmit={handleSave} className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <FormField label="Select Lead" required error={errors.leadId}>
             <Select
-              placeholder="Choose lead"
+              placeholder="Search & Select Lead"
               value={form.leadId}
               onChange={(e) => setForm((p) => ({ ...p, leadId: e.target.value }))}
               options={leads.map((l) => ({ value: l.id, label: `${l.name} (${l.mobile})` }))}
@@ -628,12 +772,31 @@ export default function SiteVisitsTab() {
           <FormField label="Remark" className="sm:col-span-2">
             <Textarea
               rows={3}
-              placeholder="Client feedback or visit preparation notes..."
+              placeholder="Enter Remark"
               value={form.remark}
               onChange={(e) => setForm((p) => ({ ...p, remark: e.target.value }))}
             />
           </FormField>
         </form>
+      </Drawer>
+
+      {/* Analysis Modal */}
+      <Modal
+        isOpen={analysisOpen}
+        onClose={() => setAnalysisOpen(false)}
+        title="Site Visit Analysis by Project"
+        size="md"
+        footer={
+          <Button variant="secondary" size="sm" onClick={() => setAnalysisOpen(false)}>
+            Close
+          </Button>
+        }
+      >
+        {analysisData.length === 0 ? (
+          <p className="text-xs text-slate-500 py-8 text-center">No site visit data available.</p>
+        ) : (
+          <BarChart data={analysisData} color="bg-blue-600" />
+        )}
       </Modal>
 
       <ConfirmationModal

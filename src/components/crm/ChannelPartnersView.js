@@ -7,24 +7,13 @@ import { useDemoData } from "@/context/DemoDataContext";
 import { useToast } from "@/context/ToastContext";
 import { TODAY_ISO } from "@/data/mockData";
 import { downloadCSV } from "@/utils/formatters";
-import { PageHeader, KpiCard } from "@/components/ui/Card";
 import Button from "@/components/ui/Button";
 import StatusBadge from "@/components/ui/Badge";
 import DataTable, { RowActionMenu } from "@/components/ui/DataTable";
-import Modal from "@/components/ui/Modal";
+import Drawer from "@/components/ui/Drawer";
 import { FormField, Input, Select, Textarea } from "@/components/ui/FormFields";
 import ConfirmationModal from "@/components/common/ConfirmationModal";
-import {
-  Handshake,
-  Award,
-  Users,
-  CalendarCheck,
-  Plus,
-  Download,
-  Eye,
-  Pencil,
-  Trash2,
-} from "lucide-react";
+import { Eye, Pencil, Trash2 } from "lucide-react";
 
 const EMPTY_FORM = {
   name: "",
@@ -41,7 +30,7 @@ export default function ChannelPartnersView() {
   const { toast } = useToast();
   const { channelPartners, upsertItem, deleteItem } = useDemoData();
 
-  const [modalOpen, setModalOpen] = useState(false);
+  const [drawerOpen, setDrawerOpen] = useState(false);
   const [editing, setEditing] = useState(null);
   const [form, setForm] = useState(EMPTY_FORM);
   const [errors, setErrors] = useState({});
@@ -51,7 +40,7 @@ export default function ChannelPartnersView() {
     setEditing(null);
     setForm(EMPTY_FORM);
     setErrors({});
-    setModalOpen(true);
+    setDrawerOpen(true);
   };
 
   const openEdit = (cp) => {
@@ -66,11 +55,11 @@ export default function ChannelPartnersView() {
       address: cp.address || "",
     });
     setErrors({});
-    setModalOpen(true);
+    setDrawerOpen(true);
   };
 
-  const handleSave = (e) => {
-    e.preventDefault();
+  const handleSave = async (e) => {
+    e?.preventDefault();
     const errs = {};
     if (!form.name.trim()) errs.name = "Company name is required.";
     if (!form.owner.trim()) errs.owner = "Owner name is required.";
@@ -79,12 +68,12 @@ export default function ChannelPartnersView() {
     setErrors(errs);
     if (Object.keys(errs).length > 0) return;
 
-    upsertItem(
+    const res = await upsertItem(
       "channelPartners",
       {
         ...(editing || {}),
         ...form,
-        sourcingManager: editing?.sourcingManager || "Rohan Kapoor",
+        sourcingManager: editing?.sourcingManager || "—",
         leadsSubmitted: editing?.leadsSubmitted ?? 0,
         visitsCompleted: editing?.visitsCompleted ?? 0,
         bookingsDone: editing?.bookingsDone ?? 0,
@@ -94,12 +83,14 @@ export default function ChannelPartnersView() {
       },
       "CP"
     );
+    if (res?.success === false) {
+      toast.error(res.message || "Failed to save channel partner.");
+      return;
+    }
     toast.success(
-      editing
-        ? "Channel Partner company updated."
-        : "Channel Partner company added (demo state)."
+      editing ? "Channel Partner company updated." : "Channel Partner company added."
     );
-    setModalOpen(false);
+    setDrawerOpen(false);
   };
 
   const columns = [
@@ -148,7 +139,6 @@ export default function ChannelPartnersView() {
     {
       key: "action",
       label: "Action",
-      align: "right",
       render: (r) => (
         <RowActionMenu
           items={[
@@ -170,68 +160,48 @@ export default function ChannelPartnersView() {
     },
   ];
 
-  const totalLeads = channelPartners.reduce((s, c) => s + (c.leadsSubmitted || 0), 0);
-  const totalBookings = channelPartners.reduce((s, c) => s + (c.bookingsDone || 0), 0);
-
   return (
-    <div className="space-y-5">
-      <PageHeader
-        title="Channel Partners"
-        subtitle="Manage broker companies, RERA compliance, leads submitted, and performance."
-        badge={`${channelPartners.length} Companies`}
-        actions={
+    <div className="space-y-4">
+      <DataTable
+        title="Channel Partner Companies"
+        subtitle="Manage broker companies, RERA compliance, and partner performance in one place."
+        columns={columns}
+        data={channelPartners}
+        searchKeys={["id", "name", "owner", "mobile", "email", "rera", "category"]}
+        onRowClick={(row) => router.push(`/admin/crm/channel-partner/${row.id}`)}
+        headerActions={
           <>
+            <Button variant="primary" size="sm" onClick={openCreate}>
+              Add Company
+            </Button>
             <Button
               variant="secondary"
+              size="sm"
               onClick={() => {
-                downloadCSV("CRM Software-channel-partners.csv", channelPartners);
+                downloadCSV("crm-software-channel-partners.csv", channelPartners);
                 toast.success("Channel partners exported.");
               }}
             >
-              <Download className="h-3.5 w-3.5" />
-              <span>Export</span>
-            </Button>
-            <Button variant="primary" onClick={openCreate}>
-              <Plus className="h-4 w-4" />
-              <span>Add Company</span>
+              Export
             </Button>
           </>
         }
       />
 
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-        <KpiCard label="CP Companies" value={channelPartners.length} icon={Handshake} accent="blue" />
-        <KpiCard
-          label="Platinum Partners"
-          value={channelPartners.filter((c) => c.category === "Platinum").length}
-          icon={Award}
-          accent="indigo"
-        />
-        <KpiCard label="Leads Submitted" value={totalLeads} icon={Users} accent="sky" />
-        <KpiCard label="CP Bookings" value={totalBookings} icon={CalendarCheck} accent="emerald" />
-      </div>
-
-      <DataTable
-        columns={columns}
-        data={channelPartners}
-        searchPlaceholder="Search company, owner, RERA, mobile, email..."
-        searchKeys={["id", "name", "owner", "mobile", "email", "rera", "category"]}
-        onRowClick={(row) => router.push(`/admin/crm/channel-partner/${row.id}`)}
-      />
-
-      {/* Add / Edit Company Modal */}
-      <Modal
-        isOpen={modalOpen}
-        onClose={() => setModalOpen(false)}
+      {/* Right Slide-Over Add / Edit Company Drawer */}
+      <Drawer
+        isOpen={drawerOpen}
+        onClose={() => setDrawerOpen(false)}
         title={editing ? "Edit Channel Partner Company" : "Add Channel Partner Company"}
-        subtitle="Frontend-only demo record — persisted in localStorage."
+        placement="top-right"
+        size="lg"
         footer={
           <>
-            <Button variant="secondary" onClick={() => setModalOpen(false)}>
-              Cancel
+            <Button variant="primary" size="sm" onClick={handleSave}>
+              {editing ? "Save Changes" : "Submit"}
             </Button>
-            <Button variant="primary" onClick={handleSave}>
-              {editing ? "Save Changes" : "Add Company"}
+            <Button variant="secondary" size="sm" onClick={() => setDrawerOpen(false)}>
+              Cancel
             </Button>
           </>
         }
@@ -293,7 +263,7 @@ export default function ChannelPartnersView() {
             />
           </FormField>
         </form>
-      </Modal>
+      </Drawer>
 
       <ConfirmationModal
         isOpen={Boolean(deleteTarget)}

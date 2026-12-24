@@ -49,7 +49,6 @@ function TenantsContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { toast } = useToast();
-  const { switchDemoPortal } = useAuth();
   const { tenants, upsertItem, deleteItem, addAuditLog } = useDemoData();
 
   const [statusFilter, setStatusFilter] = useState("");
@@ -162,15 +161,6 @@ function TenantsContent() {
           items={[
             { label: "View Details", icon: Eye, onClick: () => setSelected(r) },
             {
-              label: "Open Client CRM",
-              icon: ExternalLink,
-              onClick: () => {
-                addAuditLog("Vikram Rathore", "Opened Client Portal", r.companyName, "Low");
-                const dest = switchDemoPortal("client", r.companyName);
-                router.push(dest);
-              },
-            },
-            {
               label: "Edit Client",
               icon: Pencil,
               onClick: () => {
@@ -259,22 +249,6 @@ function TenantsContent() {
           onClose={() => setSelected(null)}
           title={selected?.companyName || "Client Details"}
           subtitle={`${selected?.id || ""} · ${selected?.plan || ""} Plan`}
-          footer={
-            selected && (
-              <Button
-                variant="primary"
-                size="sm"
-                onClick={() => {
-                  const dest = switchDemoPortal("client", selected.companyName);
-                  setSelected(null);
-                  router.push(dest);
-                }}
-              >
-                <ExternalLink className="h-3.5 w-3.5" />
-                Open Client CRM
-              </Button>
-            )
-          }
         >
           {selected && (
             <div className="space-y-5 text-xs">

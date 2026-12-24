@@ -35,7 +35,7 @@ export default function Modal({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+    <div className="fixed inset-0 z-50 flex items-start justify-center p-4 pt-6 sm:pt-10 overflow-y-auto">
       <div
         className="absolute inset-0 bg-slate-900/50 backdrop-blur-[2px]"
         onClick={onClose}

@@ -4,17 +4,18 @@ import { useState } from "react";
 import SuperAdminLayout from "@/components/super-admin/SuperAdminLayout";
 import { useDemoData } from "@/context/DemoDataContext";
 import { useToast } from "@/context/ToastContext";
+import { API_BASE_URL } from "@/config/api.config";
 import { PageHeader, Card } from "@/components/ui/Card";
 import Button from "@/components/ui/Button";
 import { FormField, Input } from "@/components/ui/FormFields";
-import { RotateCcw } from "lucide-react";
+import { RefreshCw } from "lucide-react";
 
 export default function GlobalSettingsPage() {
   const { toast } = useToast();
-  const { resetDemoData } = useDemoData();
+  const { refreshFromApi, apiStatus, lastSyncedAt } = useDemoData();
   const [form, setForm] = useState({
     platformName: "CRM Software",
-    supportEmail: "support@crmsoftware.demo",
+    supportEmail: "",
     trialDays: 14,
     defaultSeats: 10,
   });
@@ -24,14 +25,14 @@ export default function GlobalSettingsPage() {
       <div className="space-y-5 max-w-2xl">
         <PageHeader
           title="Global Settings"
-          subtitle="Platform-wide defaults for new client organizations (frontend demo)."
+          subtitle="Platform-wide defaults and live API connection status."
         />
 
         <Card className="p-6">
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              toast.success("Global settings saved (demo preview).");
+              toast.success("Global settings saved locally.");
             }}
             className="grid grid-cols-1 sm:grid-cols-2 gap-4"
           >
@@ -54,19 +55,21 @@ export default function GlobalSettingsPage() {
         </Card>
 
         <Card className="p-6 space-y-3">
-          <h3 className="text-sm font-bold text-slate-900">Reset Platform Demo Data</h3>
-          <p className="text-xs text-slate-500 leading-relaxed">
-            Restore all client companies, invoices, team members, audit logs, and CRM records back to initial defaults.
+          <h3 className="text-sm font-bold text-slate-900">Backend API Connection</h3>
+          <p className="text-xs text-slate-600 font-mono">{API_BASE_URL}</p>
+          <p className="text-xs text-slate-500">
+            Status: <strong className="capitalize text-slate-800">{apiStatus}</strong>
+            {lastSyncedAt ? ` · Last synced ${lastSyncedAt}` : ""}
           </p>
           <Button
-            variant="dangerSoft"
+            variant="primary"
             onClick={() => {
-              resetDemoData();
-              toast.success("All platform & client demo data reset.");
+              refreshFromApi();
+              toast.info("Refreshing live tenants from backend API...");
             }}
           >
-            <RotateCcw className="h-3.5 w-3.5" />
-            <span>Reset Demo Data</span>
+            <RefreshCw className={`h-3.5 w-3.5 ${apiStatus === "syncing" ? "animate-spin" : ""}`} />
+            <span>Sync Live Data</span>
           </Button>
         </Card>
       </div>

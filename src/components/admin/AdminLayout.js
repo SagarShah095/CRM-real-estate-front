@@ -21,37 +21,37 @@ import {
   Settings,
   LifeBuoy,
   Bell,
-  Megaphone as AnnounceIcon,
-  PanelLeftClose,
-  PanelLeftOpen,
+  Clock,
+  Search,
+  List,
   Menu,
   X,
   ChevronDown,
   LogOut,
   User,
   CheckCheck,
-  RotateCcw,
-  ShieldCheck,
 } from "lucide-react";
 
 const NAV_CONFIG = [
   { key: "dashboard", label: "Dashboard", href: "/admin/dashboard", icon: LayoutDashboard },
-  { key: "tasks", label: "Tasks", href: "/admin/tasks", icon: CheckSquare, badgeKey: "tasks" },
+  { key: "tasks", label: "Tasks", href: "/admin/tasks", icon: CheckSquare },
   {
     key: "crm",
     label: "CRM",
     icon: Users,
     children: [
       { label: "Leads", href: "/admin/crm/leads" },
+      { label: "Activities", href: "/admin/reports/agent-analysis" },
+      { label: "Logs", href: "/admin/reports/communication-logs" },
       { label: "Property", href: "/admin/crm/property" },
       { label: "Projects", href: "/admin/crm/projects" },
     ],
   },
   {
     key: "channel-partners",
-    label: "Channel Partners",
-    href: "/admin/crm/channel-partner",
+    label: "CP",
     icon: Handshake,
+    href: "/admin/crm/channel-partner",
   },
   {
     key: "bookings",
@@ -67,7 +67,7 @@ const NAV_CONFIG = [
   { key: "accounts", label: "Accounts", href: "/admin/accounts", icon: Wallet },
   {
     key: "reports",
-    label: "Reports",
+    label: "Report",
     icon: BarChart3,
     children: [
       { label: "All Reports Hub", href: "/admin/reports" },
@@ -105,7 +105,7 @@ const NAV_CONFIG = [
 export default function AdminLayout({ children }) {
   const pathname = usePathname() || "/admin/dashboard";
   const router = useRouter();
-  const { user, logout, switchDemoPortal } = useAuth();
+  const { user, logout, isLoading: authLoading } = useAuth();
   const { toast } = useToast();
   const {
     tasks,
@@ -113,24 +113,38 @@ export default function AdminLayout({ children }) {
     notifications,
     markAllNotificationsRead,
     markNotificationRead,
-    resetDemoData,
+    apiStatus,
+    refreshFromApi,
   } = useDemoData();
 
-  const [collapsed, setCollapsed] = useState(false);
-  const [mobileOpen, setMobileOpen] = useState(false);
-  const [openMenus, setOpenMenus] = useState({
-    crm: true,
-    bookings: false,
-    reports: false,
-    manage: false,
-    support: false,
-  });
+  useEffect(() => {
+    if (!authLoading && !user) {
+      router.replace("/login");
+    }
+  }, [authLoading, user, router]);
 
+  const [expanded, setExpanded] = useState(false); // default slim icon-over-label rail matching reference
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const [flyoutKey, setFlyoutKey] = useState(null);
+  const [flyoutPos, setFlyoutPos] = useState({ top: 72, left: 86 });
+  const [openAccordions, setOpenAccordions] = useState(() => {
+    const initial = {};
+    NAV_CONFIG.forEach((item) => {
+      if (item.children?.some((c) => pathname === c.href || pathname.startsWith(`${c.href}/`))) {
+        initial[item.key] = true;
+      }
+    });
+    return initial;
+  });
+  const [globalSearch, setGlobalSearch] = useState("");
   const [showAnnouncements, setShowAnnouncements] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
   const [showProfile, setShowProfile] = useState(false);
   const [logoutModal, setLogoutModal] = useState(false);
 
+  const railRef = useRef(null);
+  const flyoutRef = useRef(null);
+  const searchInputRef = useRef(null);
   const announceRef = useRef(null);
   const notifRef = useRef(null);
   const profileRef = useRef(null);
@@ -140,8 +154,8 @@ export default function AdminLayout({ children }) {
   ).length;
   const unreadNotifs = notifications.filter((n) => !n.read).length;
 
-  const displayName = user?.name || "Aarav Mehta";
-  const displayEmail = user?.email || "admin@CRM Software.demo";
+  const displayName = user?.name || user?.email || "User";
+  const displayEmail = user?.email || "";
   const displayInitials = displayName
     .split(" ")
     .map((p) => p[0])
@@ -149,295 +163,393 @@ export default function AdminLayout({ children }) {
     .slice(0, 2)
     .toUpperCase();
 
-  // Determine active group from pathname so it stays open automatically without an effect
-  const activeGroupKey =
-    pathname.startsWith("/admin/crm/leads") ||
-    pathname.startsWith("/admin/crm/property") ||
-    pathname.startsWith("/admin/crm/projects")
-      ? "crm"
-      : pathname.startsWith("/admin/bookings")
-      ? "bookings"
-      : pathname.startsWith("/admin/reports")
-      ? "reports"
-      : pathname.startsWith("/admin/manage")
-      ? "manage"
-      : pathname.startsWith("/admin/support")
-      ? "support"
-      : null;
-
-  // Close popovers on outside click
+  // Keyboard shortcut Ctrl+Alt+F or / focuses global search
   useEffect(() => {
-    const handleOutside = (e) => {
-      if (announceRef.current && !announceRef.current.contains(e.target)) {
-        setShowAnnouncements(false);
+    const onKey = (e) => {
+      const tag = e.target?.tagName?.toLowerCase();
+      if ((e.ctrlKey && e.altKey && e.key.toLowerCase() === "f") || (e.key === "/" && tag !== "input" && tag !== "textarea" && tag !== "select")) {
+        e.preventDefault();
+        searchInputRef.current?.focus();
       }
-      if (notifRef.current && !notifRef.current.contains(e.target)) {
-        setShowNotifications(false);
-      }
-      if (profileRef.current && !profileRef.current.contains(e.target)) {
-        setShowProfile(false);
+      if (e.key === "Escape") {
+        setFlyoutKey(null);
       }
     };
-    document.addEventListener("mousedown", handleOutside);
-    return () => document.removeEventListener("mousedown", handleOutside);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
   }, []);
+
+  // Close popovers & flyout on outside click or window resize
+  useEffect(() => {
+    const handleOutside = (e) => {
+      const inRail = railRef.current && railRef.current.contains(e.target);
+      const inFlyout = flyoutRef.current && flyoutRef.current.contains(e.target);
+      if (!inRail && !inFlyout) setFlyoutKey(null);
+      if (announceRef.current && !announceRef.current.contains(e.target)) setShowAnnouncements(false);
+      if (notifRef.current && !notifRef.current.contains(e.target)) setShowNotifications(false);
+      if (profileRef.current && !profileRef.current.contains(e.target)) setShowProfile(false);
+    };
+    const handleResize = () => setFlyoutKey(null);
+    document.addEventListener("mousedown", handleOutside);
+    window.addEventListener("resize", handleResize);
+    return () => {
+      document.removeEventListener("mousedown", handleOutside);
+      window.removeEventListener("resize", handleResize);
+    };
+  }, []);
+
+  const handleGroupToggle = (item, e) => {
+    if (expanded) {
+      setOpenAccordions((prev) => ({ ...prev, [item.key]: !prev[item.key] }));
+      return;
+    }
+    if (flyoutKey === item.key) {
+      setFlyoutKey(null);
+      return;
+    }
+    const rect = e.currentTarget.getBoundingClientRect();
+    const estimatedHeight = Math.min(46 + item.children.length * 36, Math.round(window.innerHeight * 0.72));
+    const maxTop = Math.max(12, window.innerHeight - estimatedHeight - 16);
+    const clampedTop = Math.max(12, Math.min(rect.top, maxTop));
+    setFlyoutPos({ top: clampedTop, left: rect.right + 8 });
+    setFlyoutKey(item.key);
+  };
+
+  const activeFlyoutItem = !expanded && flyoutKey
+    ? NAV_CONFIG.find((n) => n.key === flyoutKey && n.children?.length)
+    : null;
 
   const isHrefActive = (href) => {
     if (href === "/admin/bookings") return pathname === "/admin/bookings";
     if (href === "/admin/support") return pathname === "/admin/support";
     if (href === "/admin/reports") return pathname === "/admin/reports";
-    if (href === "/admin/dashboard") {
-      return pathname === "/admin" || pathname === "/admin/dashboard";
-    }
+    if (href === "/admin/dashboard") return pathname === "/admin" || pathname === "/admin/dashboard";
     return pathname === href || pathname.startsWith(`${href}/`);
   };
 
-  const isGroupActive = (item) =>
-    item.children?.some((c) => isHrefActive(c.href));
+  const isGroupActive = (item) => item.children?.some((c) => isHrefActive(c.href));
 
-  const toggleGroup = (key) => {
-    if (collapsed) {
-      setCollapsed(false);
-      setOpenMenus((p) => ({ ...p, [key]: true }));
+  const handleGlobalSearchSubmit = (e) => {
+    e.preventDefault();
+    const q = globalSearch.trim();
+    if (!q) {
+      router.push("/admin/crm/leads");
       return;
     }
-    setOpenMenus((p) => ({ ...p, [key]: !p[key] }));
+    router.push(`/admin/crm/leads?search=${encodeURIComponent(q)}`);
   };
 
   const handleConfirmLogout = () => {
     logout();
     setLogoutModal(false);
-    toast.info("Signed out of CRM Software demo session.");
+    toast.info("Signed out of CRM Software.");
     router.push("/login");
   };
 
-  const renderNavItems = (isMobile = false) => (
-    <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-1">
-      {NAV_CONFIG.map((item) => {
-        const Icon = item.icon;
-        const hasChildren = Boolean(item.children?.length);
-        const active = hasChildren ? isGroupActive(item) : isHrefActive(item.href);
-        const isOpen = Boolean(openMenus[item.key] || activeGroupKey === item.key);
-        const isRail = collapsed && !isMobile;
-
-        if (!hasChildren) {
-          return (
-            <Link
-              key={item.key}
-              href={item.href}
-              onClick={() => isMobile && setMobileOpen(false)}
-              title={isRail ? item.label : undefined}
-              className={`group flex items-center ${
-                isRail ? "justify-center px-0" : "justify-between px-3"
-              } py-2.5 rounded-xl text-[13px] font-medium transition-all ${
-                active
-                  ? "bg-blue-600 text-white shadow-sm shadow-blue-600/25 font-semibold"
-                  : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
-              }`}
-            >
-              <span className="flex items-center gap-3 min-w-0">
-                <Icon
-                  className={`h-[18px] w-[18px] shrink-0 ${
-                    active ? "text-white" : "text-slate-500 group-hover:text-blue-600"
-                  }`}
-                />
-                {!isRail && <span className="truncate">{item.label}</span>}
-              </span>
-              {!isRail && item.badgeKey === "tasks" && pendingTaskCount > 0 && (
-                <span
-                  className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                    active
-                      ? "bg-white/20 text-white"
-                      : "bg-blue-50 text-blue-700"
-                  }`}
-                >
-                  {pendingTaskCount}
-                </span>
-              )}
-            </Link>
-          );
-        }
-
-        return (
-          <div key={item.key}>
-            <button
-              type="button"
-              onClick={() => toggleGroup(item.key)}
-              title={isRail ? item.label : undefined}
-              className={`w-full group flex items-center ${
-                isRail ? "justify-center px-0" : "justify-between px-3"
-              } py-2.5 rounded-xl text-[13px] font-medium transition-all cursor-pointer ${
-                active
-                  ? "bg-blue-50 text-blue-700 font-semibold"
-                  : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
-              }`}
-            >
-              <span className="flex items-center gap-3 min-w-0">
-                <Icon
-                  className={`h-[18px] w-[18px] shrink-0 ${
-                    active
-                      ? "text-blue-600"
-                      : "text-slate-500 group-hover:text-blue-600"
-                  }`}
-                />
-                {!isRail && <span className="truncate">{item.label}</span>}
-              </span>
-              {!isRail && (
-                <ChevronDown
-                  className={`h-4 w-4 text-slate-400 transition-transform duration-200 ${
-                    isOpen ? "rotate-180" : ""
-                  }`}
-                />
-              )}
-            </button>
-
-            {!isRail && isOpen && (
-              <div className="mt-1 ml-5 pl-3 border-l border-slate-200 space-y-0.5">
-                {item.children.map((child) => {
-                  const subActive = isHrefActive(child.href);
-                  return (
-                    <Link
-                      key={child.href}
-                      href={child.href}
-                      onClick={() => isMobile && setMobileOpen(false)}
-                      className={`block px-3 py-1.5 rounded-lg text-xs transition-all truncate ${
-                        subActive
-                          ? "bg-blue-600 text-white font-semibold shadow-xs"
-                          : "text-slate-600 hover:bg-slate-100 hover:text-slate-900 font-medium"
-                      }`}
-                    >
-                      {child.label}
-                    </Link>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        );
-      })}
-    </nav>
-  );
-
   return (
-    <div className="min-h-screen w-full flex bg-[#F8FAFC] text-slate-900">
-      {/* Desktop Sidebar */}
+    <div className="min-h-screen w-full flex bg-[#F4F7FA] text-slate-900">
+      {/* Desktop Slim Icon-Over-Label Rail Sidebar (Exact Reference Structure, Current Blue/White Palette) */}
       <aside
-        className={`hidden lg:flex flex-col bg-white border-r border-slate-200/90 sticky top-0 h-screen shrink-0 transition-all duration-200 z-30 ${
-          collapsed ? "w-[74px]" : "w-[252px]"
+        ref={railRef}
+        className={`hidden lg:flex flex-col bg-white border-r border-slate-200 sticky top-0 h-screen shrink-0 z-30 transition-all duration-200 ${
+          expanded ? "w-[228px]" : "w-[78px]"
         }`}
       >
-        <div
-          className={`h-16 border-b border-slate-100 flex items-center shrink-0 ${
-            collapsed ? "justify-center px-2" : "px-5 justify-between"
-          }`}
-        >
+        {/* Logo Box */}
+        <div className="h-[58px] border-b border-slate-200/80 flex items-center justify-center px-2 shrink-0">
           <Link href="/admin/dashboard" className="hover:opacity-90 transition-opacity">
-            <BrandLogo compact={collapsed} subtitle="Enterprise CRM" />
+            <BrandLogo compact={!expanded} subtitle="Real Estate CRM" />
           </Link>
         </div>
 
-        {renderNavItems(false)}
+        {/* Navigation Items */}
+        <nav
+          onScroll={() => {
+            if (flyoutKey) setFlyoutKey(null);
+          }}
+          className="flex-1 overflow-y-auto py-2 px-1.5 space-y-0.5"
+        >
+          {NAV_CONFIG.map((item) => {
+            const Icon = item.icon;
+            const hasChildren = Boolean(item.children?.length);
+            const active = hasChildren ? isGroupActive(item) : isHrefActive(item.href);
+            const isFlyoutOpen = !expanded && flyoutKey === item.key;
+            const isAccordionOpen = expanded && Boolean(openAccordions[item.key]);
 
-        <div className="p-3 border-t border-slate-100 shrink-0">
-          <button
-            type="button"
-            onClick={() => setCollapsed((v) => !v)}
-            className={`w-full flex items-center ${
-              collapsed ? "justify-center" : "gap-2.5 px-3"
-            } py-2 rounded-xl text-xs font-semibold text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition-colors cursor-pointer`}
-            title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-          >
-            {collapsed ? (
-              <PanelLeftOpen className="h-4 w-4" />
-            ) : (
-              <>
-                <PanelLeftClose className="h-4 w-4" />
-                <span>Collapse Sidebar</span>
-              </>
-            )}
-          </button>
-        </div>
+            if (!hasChildren) {
+              return (
+                <Link
+                  key={item.key}
+                  href={item.href}
+                  onClick={() => setFlyoutKey(null)}
+                  className={`group flex transition-all rounded-lg ${
+                    expanded
+                      ? "flex-row items-center gap-3 px-3 py-2.5 text-[13px]"
+                      : "flex-col items-center justify-center gap-1 py-2.5 px-1 text-[10.5px]"
+                  } ${
+                    active
+                      ? "bg-blue-600 text-white font-semibold shadow-sm"
+                      : "text-slate-600 hover:bg-blue-50 hover:text-blue-700 font-medium"
+                  }`}
+                >
+                  <Icon className="h-[18px] w-[18px] shrink-0" />
+                  <span className="leading-tight truncate">{item.label}</span>
+                </Link>
+              );
+            }
+
+            return (
+              <div key={item.key}>
+                <button
+                  type="button"
+                  onClick={(e) => handleGroupToggle(item, e)}
+                  aria-expanded={expanded ? isAccordionOpen : isFlyoutOpen}
+                  className={`w-full group flex transition-all rounded-lg cursor-pointer ${
+                    expanded
+                      ? "flex-row items-center justify-between px-3 py-2.5 text-[13px]"
+                      : "flex-col items-center justify-center gap-1 py-2.5 px-1 text-[10.5px]"
+                  } ${
+                    active || isFlyoutOpen
+                      ? "bg-blue-600 text-white font-semibold shadow-sm"
+                      : "text-slate-600 hover:bg-blue-50 hover:text-blue-700 font-medium"
+                  }`}
+                >
+                  <span
+                    className={`flex items-center ${
+                      expanded ? "flex-row gap-3 min-w-0" : "flex-col gap-1"
+                    }`}
+                  >
+                    <Icon className="h-[18px] w-[18px] shrink-0" />
+                    <span className="leading-tight truncate">{item.label}</span>
+                  </span>
+                  {expanded && (
+                    <ChevronDown
+                      className={`h-3.5 w-3.5 transition-transform shrink-0 ${
+                        isAccordionOpen ? "rotate-180" : ""
+                      }`}
+                    />
+                  )}
+                </button>
+
+                {/* Inline Accordion Submenu when sidebar is expanded */}
+                {isAccordionOpen && (
+                  <div className="mt-1 ml-4 pl-2.5 border-l-2 border-blue-100 space-y-0.5 py-0.5">
+                    {item.children.map((child) => {
+                      const subActive = isHrefActive(child.href);
+                      return (
+                        <Link
+                          key={child.href}
+                          href={child.href}
+                          className={`block px-2.5 py-1.5 rounded-lg text-xs transition-colors ${
+                            subActive
+                              ? "bg-blue-50 text-blue-700 font-semibold"
+                              : "text-slate-600 hover:bg-slate-50 hover:text-slate-900 font-medium"
+                          }`}
+                        >
+                          {child.label}
+                        </Link>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </nav>
       </aside>
 
-      {/* Mobile Sidebar Drawer */}
+      {/* Fixed Floating Flyout Submenu (Rendered OUTSIDE overflow-y-auto nav so it is NEVER clipped!) */}
+      {activeFlyoutItem && (
+        <div
+          ref={flyoutRef}
+          style={{ top: flyoutPos.top, left: flyoutPos.left }}
+          className="hidden lg:block fixed w-56 bg-white border border-slate-200 rounded-xl shadow-2xl py-2 z-[60] max-h-[75vh] overflow-y-auto"
+        >
+          <div className="px-3.5 pb-2 mb-1 border-b border-slate-100 flex items-center justify-between">
+            <span className="text-xs font-bold text-slate-900">{activeFlyoutItem.label}</span>
+            <button
+              type="button"
+              onClick={() => setFlyoutKey(null)}
+              className="p-0.5 rounded text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
+              aria-label="Close submenu"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+          <div className="px-1.5 space-y-0.5">
+            {activeFlyoutItem.children.map((child) => {
+              const subActive = isHrefActive(child.href);
+              return (
+                <Link
+                  key={child.href}
+                  href={child.href}
+                  onClick={() => setFlyoutKey(null)}
+                  className={`block px-3 py-2 rounded-lg text-xs transition-colors ${
+                    subActive
+                      ? "bg-blue-50 text-blue-700 font-semibold border-l-2 border-blue-600"
+                      : "text-slate-700 hover:bg-blue-50/60 hover:text-blue-700 font-medium"
+                  }`}
+                >
+                  {child.label}
+                </Link>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* Mobile Drawer */}
       {mobileOpen && (
         <div className="fixed inset-0 z-50 lg:hidden flex">
           <div
-            className="absolute inset-0 bg-slate-900/50 backdrop-blur-[2px]"
+            className="absolute inset-0 bg-slate-900/45 backdrop-blur-[2px]"
             onClick={() => setMobileOpen(false)}
           />
-          <aside className="relative w-[272px] max-w-[85vw] bg-white h-full shadow-2xl flex flex-col">
-            <div className="h-16 px-4 border-b border-slate-100 flex items-center justify-between shrink-0">
-              <Link href="/admin/dashboard" onClick={() => setMobileOpen(false)}>
-                <BrandLogo subtitle="Enterprise CRM" />
-              </Link>
+          <aside className="relative w-[268px] max-w-[85vw] bg-white h-full shadow-2xl flex flex-col">
+            <div className="h-[58px] px-4 border-b border-slate-200 flex items-center justify-between">
+              <BrandLogo subtitle="Real Estate CRM" />
               <button
                 type="button"
                 onClick={() => setMobileOpen(false)}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
-                aria-label="Close menu"
+                className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
-            {renderNavItems(true)}
-            <div className="p-3 border-t border-slate-100 text-[11px] text-slate-400 text-center">
-              © 2026 CRM Software · Demo Frontend
-            </div>
+            <nav className="flex-1 overflow-y-auto p-3 space-y-1">
+              {NAV_CONFIG.map((item) => {
+                const Icon = item.icon;
+                if (!item.children) {
+                  return (
+                    <Link
+                      key={item.key}
+                      href={item.href}
+                      onClick={() => setMobileOpen(false)}
+                      className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-xs font-semibold ${
+                        isHrefActive(item.href)
+                          ? "bg-blue-600 text-white"
+                          : "text-slate-700 hover:bg-slate-100"
+                      }`}
+                    >
+                      <Icon className="h-4 w-4" />
+                      <span>{item.label}</span>
+                    </Link>
+                  );
+                }
+                return (
+                  <div key={item.key} className="pt-1">
+                    <p className="flex items-center gap-2 px-3 py-1.5 text-[11px] font-bold text-slate-400 uppercase tracking-wider">
+                      <Icon className="h-3.5 w-3.5" />
+                      {item.label}
+                    </p>
+                    <div className="ml-6 border-l border-slate-200 pl-2 space-y-0.5">
+                      {item.children.map((child) => (
+                        <Link
+                          key={child.href}
+                          href={child.href}
+                          onClick={() => setMobileOpen(false)}
+                          className={`block px-3 py-1.5 rounded-lg text-xs ${
+                            isHrefActive(child.href)
+                              ? "bg-blue-50 text-blue-700 font-semibold"
+                              : "text-slate-600 hover:bg-slate-50"
+                          }`}
+                        >
+                          {child.label}
+                        </Link>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })}
+            </nav>
           </aside>
         </div>
       )}
 
       {/* Main Column */}
       <div className="flex-1 flex flex-col min-w-0">
-        {/* Top Navbar */}
-        <header className="h-16 bg-white/95 backdrop-blur-sm border-b border-slate-200/90 px-4 sm:px-6 flex items-center justify-between gap-3 sticky top-0 z-20">
-          <div className="flex items-center gap-3 min-w-0">
-            {/* Mobile Hamburger */}
+        {/* Compact Sticky Top Navbar (Exact Reference Structure, No Christmas) */}
+        <header className="h-[58px] bg-white border-b border-slate-200 px-3 sm:px-5 flex items-center justify-between gap-3 sticky top-0 z-20">
+          <div className="flex items-center gap-2.5 min-w-0">
             <button
               type="button"
               onClick={() => setMobileOpen(true)}
-              className="lg:hidden p-2 rounded-xl text-slate-600 hover:bg-slate-100 cursor-pointer"
-              aria-label="Open menu"
+              className="lg:hidden h-8 w-8 rounded-lg border border-slate-200 flex items-center justify-center text-slate-600 hover:bg-slate-50"
+              aria-label="Open navigation"
             >
-              <Menu className="h-5 w-5" />
+              <Menu className="h-4 w-4" />
             </button>
 
-            {/* Desktop Toggle */}
             <button
               type="button"
-              onClick={() => setCollapsed((v) => !v)}
-              className="hidden lg:inline-flex p-2 rounded-xl text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition-colors cursor-pointer"
-              aria-label="Toggle sidebar"
+              onClick={() => setExpanded((v) => !v)}
+              className="hidden lg:inline-flex h-8 w-8 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 items-center justify-center text-slate-600 cursor-pointer transition-colors"
+              aria-label="Toggle sidebar labels"
+              title={expanded ? "Switch to compact rail" : "Expand sidebar"}
             >
-              {collapsed ? (
-                <PanelLeftOpen className="h-4 w-4" />
-              ) : (
-                <PanelLeftClose className="h-4 w-4" />
-              )}
+              <List className="h-4 w-4" />
             </button>
 
-            <div className="min-w-0 flex items-center gap-2.5">
-              <div className="lg:hidden">
-                <BrandLogo compact subtitle="" />
-              </div>
-              <div className="min-w-0">
-                <p className="text-xs sm:text-sm font-bold text-slate-900 truncate leading-tight">
-                  {COMPANY_INFO.name}
-                </p>
-                <p className="text-[11px] text-slate-500 hidden sm:block truncate leading-tight mt-0.5">
-                  RERA: {COMPANY_INFO.rera} · {COMPANY_INFO.city}
-                </p>
-              </div>
-            </div>
+            <span className="text-xs sm:text-sm font-bold text-slate-900 uppercase tracking-tight truncate">
+              {user?.companyName || user?.company || COMPANY_INFO.name}
+            </span>
           </div>
 
-          {/* Right Controls */}
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-            <span className="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-blue-50 border border-blue-200/70 text-[10px] font-semibold text-blue-700">
-              <span className="h-1.5 w-1.5 rounded-full bg-blue-600" />
-              Demo Mode
-            </span>
+          <div className="flex items-center gap-2 shrink-0">
+            {/* Global Search Box */}
+            <form
+              onSubmit={handleGlobalSearchSubmit}
+              className="relative hidden md:block w-64 xl:w-80"
+            >
+              <Search className="h-3.5 w-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                ref={searchInputRef}
+                type="text"
+                value={globalSearch}
+                onChange={(e) => setGlobalSearch(e.target.value)}
+                placeholder="Search leads (Ctrl+Alt+F or /)"
+                className="w-full h-9 pl-9 pr-3 rounded-lg border border-slate-200 bg-slate-50/70 focus:bg-white text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:border-blue-500 transition-all"
+              />
+            </form>
+
+            {/* Live API Status Badge */}
+            {apiStatus === "connected" ? (
+              <button
+                type="button"
+                onClick={refreshFromApi}
+                title="Refresh live data"
+                className="hidden xl:inline-flex items-center gap-1.5 px-2 py-1 rounded-md bg-emerald-50 border border-emerald-200 text-[10px] font-semibold text-emerald-700 hover:bg-emerald-100 cursor-pointer"
+              >
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                Live API
+              </button>
+            ) : apiStatus === "syncing" ? (
+              <span className="hidden xl:inline-flex items-center gap-1.5 px-2 py-1 rounded-md bg-amber-50 border border-amber-200 text-[10px] font-semibold text-amber-700">
+                <span className="h-1.5 w-1.5 rounded-full bg-amber-500 animate-pulse" />
+                Syncing
+              </span>
+            ) : apiStatus === "error" ? (
+              <button
+                type="button"
+                onClick={refreshFromApi}
+                className="hidden xl:inline-flex items-center gap-1.5 px-2 py-1 rounded-md bg-rose-50 border border-rose-200 text-[10px] font-semibold text-rose-700 hover:bg-rose-100 cursor-pointer"
+              >
+                <span className="h-1.5 w-1.5 rounded-full bg-rose-500" />
+                Retry API
+              </button>
+            ) : null}
+
+            {/* Pending Reminders Shortcut */}
+            <Link
+              href="/admin/tasks"
+              className="relative h-9 w-9 rounded-full hover:bg-slate-100 flex items-center justify-center text-slate-600 transition-colors"
+              title="Task reminders"
+            >
+              <Clock className="h-[17px] w-[17px]" />
+              {pendingTaskCount > 0 && (
+                <span className="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-blue-600" />
+              )}
+            </Link>
 
             {/* Announcements */}
             <div className="relative" ref={announceRef}>
@@ -448,40 +560,31 @@ export default function AdminLayout({ children }) {
                   setShowNotifications(false);
                   setShowProfile(false);
                 }}
-                className="relative p-2 rounded-xl text-slate-500 hover:text-blue-600 hover:bg-blue-50 transition-colors cursor-pointer"
-                aria-label="Announcements"
+                className="relative h-9 w-9 rounded-full hover:bg-slate-100 flex items-center justify-center text-slate-600 cursor-pointer transition-colors"
                 title="Announcements"
               >
-                <AnnounceIcon className="h-[18px] w-[18px]" />
-                <span className="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-blue-600" />
+                <Megaphone className="h-[17px] w-[17px]" />
+                {announcements.length > 0 && (
+                  <span className="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-blue-600" />
+                )}
               </button>
               {showAnnouncements && (
-                <div className="absolute right-0 mt-2 w-80 max-w-[calc(100vw-2rem)] bg-white border border-slate-200 rounded-2xl shadow-xl overflow-hidden z-50">
-                  <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
-                    <p className="text-xs font-bold text-slate-900">
-                      Announcements
-                    </p>
-                    <span className="text-[10px] font-semibold text-blue-600">
-                      {announcements.length} updates
-                    </span>
+                <div className="absolute right-0 mt-2 w-72 bg-white border border-slate-200 rounded-xl shadow-xl overflow-hidden z-50">
+                  <div className="px-3.5 py-2.5 border-b border-slate-100 text-xs font-bold text-slate-900">
+                    Announcements
                   </div>
-                  <div className="divide-y divide-slate-100 max-h-72 overflow-y-auto">
-                    {announcements.map((a) => (
-                      <div key={a.id} className="p-3.5 hover:bg-slate-50">
-                        <div className="flex items-center justify-between gap-2">
-                          <p className="text-xs font-semibold text-slate-900">
-                            {a.title}
-                          </p>
-                          <span className="text-[10px] text-slate-400 shrink-0">
-                            {a.date}
-                          </span>
+                  {announcements.length === 0 ? (
+                    <p className="p-4 text-xs text-slate-400 text-center">No announcements.</p>
+                  ) : (
+                    <div className="divide-y divide-slate-100 max-h-64 overflow-y-auto">
+                      {announcements.map((a) => (
+                        <div key={a.id} className="p-3">
+                          <p className="text-xs font-semibold text-slate-900">{a.title}</p>
+                          <p className="text-[11px] text-slate-500 mt-0.5">{a.text}</p>
                         </div>
-                        <p className="text-[11px] text-slate-600 mt-1 leading-relaxed">
-                          {a.text}
-                        </p>
-                      </div>
-                    ))}
-                  </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
               )}
             </div>
@@ -495,72 +598,54 @@ export default function AdminLayout({ children }) {
                   setShowAnnouncements(false);
                   setShowProfile(false);
                 }}
-                className="relative p-2 rounded-xl text-slate-500 hover:text-blue-600 hover:bg-blue-50 transition-colors cursor-pointer"
-                aria-label="Notifications"
+                className="relative h-9 w-9 rounded-full hover:bg-slate-100 flex items-center justify-center text-slate-600 cursor-pointer transition-colors"
                 title="Notifications"
               >
-                <Bell className="h-[18px] w-[18px]" />
+                <Bell className="h-[17px] w-[17px]" />
                 {unreadNotifs > 0 && (
-                  <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 rounded-full bg-rose-500 text-white text-[9px] font-bold flex items-center justify-center">
-                    {unreadNotifs}
-                  </span>
+                  <span className="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-rose-500" />
                 )}
               </button>
               {showNotifications && (
-                <div className="absolute right-0 mt-2 w-80 max-w-[calc(100vw-2rem)] bg-white border border-slate-200 rounded-2xl shadow-xl overflow-hidden z-50">
-                  <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
-                    <p className="text-xs font-bold text-slate-900">
-                      Notifications
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        markAllNotificationsRead();
-                        toast.success("All notifications marked as read.");
-                      }}
-                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-blue-600 hover:underline cursor-pointer"
-                    >
-                      <CheckCheck className="h-3.5 w-3.5" />
-                      Mark read
-                    </button>
-                  </div>
-                  <div className="divide-y divide-slate-100 max-h-72 overflow-y-auto">
-                    {notifications.map((n) => (
-                      <Link
-                        key={n.id}
-                        href={n.href}
-                        onClick={() => {
-                          markNotificationRead(n.id);
-                          setShowNotifications(false);
-                        }}
-                        className={`block p-3.5 transition-colors hover:bg-slate-50 ${
-                          !n.read ? "bg-blue-50/40" : ""
-                        }`}
+                <div className="absolute right-0 mt-2 w-72 bg-white border border-slate-200 rounded-xl shadow-xl overflow-hidden z-50">
+                  <div className="px-3.5 py-2.5 border-b border-slate-100 flex items-center justify-between">
+                    <span className="text-xs font-bold text-slate-900">Notifications</span>
+                    {unreadNotifs > 0 && (
+                      <button
+                        type="button"
+                        onClick={markAllNotificationsRead}
+                        className="inline-flex items-center gap-1 text-[10px] font-semibold text-blue-600 cursor-pointer"
                       >
-                        <div className="flex items-start gap-2.5">
-                          <span
-                            className={`mt-1.5 h-2 w-2 rounded-full shrink-0 ${
-                              !n.read ? "bg-blue-600" : "bg-slate-300"
-                            }`}
-                          />
-                          <div className="min-w-0">
-                            <p className="text-xs font-medium text-slate-800 leading-snug">
-                              {n.title}
-                            </p>
-                            <p className="text-[10px] text-slate-400 mt-1">
-                              {n.time}
-                            </p>
-                          </div>
-                        </div>
-                      </Link>
-                    ))}
+                        <CheckCheck className="h-3 w-3" /> Mark read
+                      </button>
+                    )}
                   </div>
+                  {notifications.length === 0 ? (
+                    <p className="p-4 text-xs text-slate-400 text-center">No notifications.</p>
+                  ) : (
+                    <div className="divide-y divide-slate-100 max-h-64 overflow-y-auto">
+                      {notifications.map((n) => (
+                        <Link
+                          key={n.id}
+                          href={n.href}
+                          onClick={() => {
+                            markNotificationRead(n.id);
+                            setShowNotifications(false);
+                          }}
+                          className="block p-3 text-xs hover:bg-slate-50"
+                        >
+                          <p className="font-medium text-slate-800">{n.title}</p>
+                          <p className="text-[10px] text-slate-400 mt-0.5">{n.time}</p>
+                        </Link>
+                      ))}
+                    </div>
+                  )}
                 </div>
               )}
             </div>
 
-            {/* Profile Dropdown */}
-            <div className="relative pl-2 border-l border-slate-200" ref={profileRef}>
+            {/* User Pill */}
+            <div className="relative" ref={profileRef}>
               <button
                 type="button"
                 onClick={() => {
@@ -568,76 +653,39 @@ export default function AdminLayout({ children }) {
                   setShowAnnouncements(false);
                   setShowNotifications(false);
                 }}
-                className="flex items-center gap-2.5 py-1 px-1.5 rounded-xl hover:bg-slate-100 transition-colors cursor-pointer"
+                className="flex items-center gap-2 pl-1 pr-2.5 py-1 rounded-full border border-slate-200 bg-slate-50/70 hover:bg-slate-100 transition-colors cursor-pointer"
               >
-                <div className="relative h-8 w-8 rounded-full bg-blue-600 text-white font-bold text-xs flex items-center justify-center shrink-0">
+                <div className="h-7 w-7 rounded-full bg-blue-600 text-white text-[11px] font-bold flex items-center justify-center shrink-0">
                   {displayInitials}
-                  <span className="absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full bg-emerald-500 border-2 border-white" />
                 </div>
-                <div className="hidden sm:block text-left leading-tight">
-                  <p className="text-xs font-semibold text-slate-900 flex items-center gap-1">
-                    <span className="max-w-[120px] truncate">{displayName}</span>
-                    <ChevronDown className="h-3.5 w-3.5 text-slate-400" />
-                  </p>
-                  <p className="text-[10px] text-slate-500">
-                    {user?.designation || "Admin"}
-                  </p>
-                </div>
+                <span className="hidden sm:inline text-xs font-semibold text-slate-800 max-w-[110px] truncate">
+                  {displayName}
+                </span>
+                <ChevronDown className="h-3.5 w-3.5 text-slate-400" />
               </button>
 
               {showProfile && (
-                <div className="absolute right-0 mt-2 w-56 bg-white border border-slate-200 rounded-2xl shadow-xl p-1.5 z-50">
-                  <div className="px-3 py-2.5 border-b border-slate-100 mb-1">
-                    <p className="text-xs font-bold text-slate-900 truncate">
-                      {displayName}
-                    </p>
-                    <p className="text-[11px] text-slate-500 truncate">
-                      {displayEmail}
-                    </p>
+                <div className="absolute right-0 mt-2 w-52 bg-white border border-slate-200 rounded-xl shadow-xl p-1.5 z-50">
+                  <div className="px-3 py-2 border-b border-slate-100 mb-1">
+                    <p className="text-xs font-bold text-slate-900 truncate">{displayName}</p>
+                    <p className="text-[11px] text-slate-500 truncate">{displayEmail}</p>
                   </div>
-
                   <Link
                     href="/admin/support/profile"
                     onClick={() => setShowProfile(false)}
-                    className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-slate-700 hover:bg-slate-50"
+                    className="flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium text-slate-700 hover:bg-slate-50"
                   >
                     <User className="h-4 w-4 text-slate-400" />
-                    <span>Profile</span>
+                    Profile
                   </Link>
                   <Link
                     href="/admin/manage/settings"
                     onClick={() => setShowProfile(false)}
-                    className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-slate-700 hover:bg-slate-50"
+                    className="flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium text-slate-700 hover:bg-slate-50"
                   >
                     <Settings className="h-4 w-4 text-slate-400" />
-                    <span>Settings</span>
+                    Settings
                   </Link>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const dest = switchDemoPortal("super-admin");
-                      setShowProfile(false);
-                      toast.info("Switched to Super Admin Console (demo).");
-                      router.push(dest);
-                    }}
-                    className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-blue-700 hover:bg-blue-50 cursor-pointer"
-                  >
-                    <ShieldCheck className="h-4 w-4 text-blue-600" />
-                    <span>Open Super Admin</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      resetDemoData();
-                      setShowProfile(false);
-                      toast.success("Demo data reset to defaults.");
-                    }}
-                    className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
-                  >
-                    <RotateCcw className="h-4 w-4 text-slate-400" />
-                    <span>Reset Demo Data</span>
-                  </button>
-
                   <div className="border-t border-slate-100 mt-1 pt-1">
                     <button
                       type="button"
@@ -645,10 +693,10 @@ export default function AdminLayout({ children }) {
                         setShowProfile(false);
                         setLogoutModal(true);
                       }}
-                      className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-rose-600 hover:bg-rose-50 cursor-pointer"
+                      className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-semibold text-rose-600 hover:bg-rose-50 cursor-pointer"
                     >
                       <LogOut className="h-4 w-4" />
-                      <span>Logout</span>
+                      Logout
                     </button>
                   </div>
                 </div>
@@ -657,25 +705,16 @@ export default function AdminLayout({ children }) {
           </div>
         </header>
 
-        {/* Page Body */}
-        <main className="flex-1 p-4 sm:p-6 max-w-[1600px] w-full mx-auto">
-          {children}
-        </main>
-
-        {/* Subtle Footer */}
-        <footer className="px-4 sm:px-6 py-3 border-t border-slate-200/70 bg-white/60 text-[11px] text-slate-400 flex flex-col sm:flex-row items-center justify-between gap-2">
-          <span>© 2026 CRM Software · Client Admin Portal</span>
-          <span>Frontend-only demo · Changes saved locally in your browser</span>
-        </footer>
+        {/* Main Workspace Body */}
+        <main className="flex-1 p-3 sm:p-4 lg:p-5 w-full">{children}</main>
       </div>
 
-      {/* Logout Confirmation */}
       <ConfirmationModal
         isOpen={logoutModal}
         onClose={() => setLogoutModal(false)}
         onConfirm={handleConfirmLogout}
         title="Sign Out of CRM Software"
-        message="Are you sure you want to end your current demo session?"
+        message="Are you sure you want to sign out?"
         confirmText="Logout"
         variant="danger"
       />
