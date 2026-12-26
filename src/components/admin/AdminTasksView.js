@@ -280,8 +280,11 @@ export default function AdminTasksView() {
     currentAdmin?.id || currentAdmin?._id || currentAdmin?.userId;
 
   // Cache-first: reads from TanStack cache; only fetches from network when cache is empty
-  const { projectsList: projectOptions, usersList: userOptions } =
-    useDropdownData({ currentAdminId });
+  const {
+    projectsList: projectOptions,
+    usersList: userOptions,
+    leadsList: leadOptions,
+  } = useDropdownData({ currentAdminId });
 
   // Helper to map project ID to Project Name from Project API
   const getProjectName = useCallback(
@@ -296,6 +299,21 @@ export default function AdminTasksView() {
       return found?.name || projectId;
     },
     [projectOptions],
+  );
+
+  // Helper to map lead ID to Lead Name from Leads API
+  const getLeadName = useCallback(
+    (leadIdOrName) => {
+      if (!leadIdOrName || leadIdOrName === "—") return "—";
+      const found = leadOptions?.find(
+        (l) =>
+          String(l.id) === String(leadIdOrName) ||
+          (l.name &&
+            l.name.toLowerCase() === String(leadIdOrName).toLowerCase()),
+      );
+      return found?.name || leadIdOrName;
+    },
+    [leadOptions],
   );
 
   // Helper to map user ID to User Name of admin-created users
@@ -438,42 +456,51 @@ export default function AdminTasksView() {
       return;
     }
 
-    const normalized = serverTasks.map((t, idx) => ({
-      id: t.id || t._id || `task-${idx + 1}`,
-      createdDate: t.createdAt
-        ? new Date(t.createdAt).toLocaleDateString("en-US", {
-            month: "short",
-            day: "numeric",
-            year: "numeric",
-          })
-        : "—",
-      leadName: t.leadName || t.leadId || "—",
-      mobile: t.mobile || "—",
-      category: t.category || "—",
-      assignedBy: t.assignedBy || "—",
-      assignedTo: t.assignedTo || "—",
-      preSalesAgent: t.preSalesAgent || "—",
-      preSalesAgentId: t.preSalesAgentId || "",
-      scheduledFor: t.dueDate
-        ? new Date(t.dueDate).toLocaleString("en-US", {
-            month: "short",
-            day: "numeric",
-            hour: "numeric",
-            minute: "2-digit",
-            hour12: true,
-          })
-        : "—",
-      title: t.title || "—",
-      remark: t.remark || "",
-      activityType: t.activityType || "—",
-      stage: t.stage || "—",
-      status: t.isCompleted ? "completed" : t.status || "—",
-      dueDate: t.dueDate,
-      projectId: t.projectId || "",
-      team: t.team || "—",
-      priority: t.priority || "—",
-      ...t,
-    }));
+    const normalized = serverTasks.map((t, idx) => {
+      const rawLeadName =
+        t.leadName || t.lead?.clientName || t.lead?.name || t.clientName || "";
+      const resolvedLead =
+        rawLeadName && rawLeadName !== t.leadId
+          ? rawLeadName
+          : getLeadName(t.leadId || t.lead?._id || rawLeadName) || rawLeadName;
+
+      return {
+        id: t.id || t._id || `task-${idx + 1}`,
+        createdDate: t.createdAt
+          ? new Date(t.createdAt).toLocaleDateString("en-US", {
+              month: "short",
+              day: "numeric",
+              year: "numeric",
+            })
+          : "—",
+        leadName: resolvedLead || t.leadId || "—",
+        mobile: t.mobile || t.lead?.contactNumber || t.lead?.phone || "—",
+        category: t.category || "—",
+        assignedBy: t.assignedBy || "—",
+        assignedTo: t.assignedTo || "—",
+        preSalesAgent: t.preSalesAgent || "—",
+        preSalesAgentId: t.preSalesAgentId || "",
+        scheduledFor: t.dueDate
+          ? new Date(t.dueDate).toLocaleString("en-US", {
+              month: "short",
+              day: "numeric",
+              hour: "numeric",
+              minute: "2-digit",
+              hour12: true,
+            })
+          : "—",
+        title: t.title || "—",
+        remark: t.remark || "",
+        activityType: t.activityType || "—",
+        stage: t.stage || "—",
+        status: t.isCompleted ? "completed" : t.status || "—",
+        dueDate: t.dueDate,
+        projectId: t.projectId || "",
+        team: t.team || "—",
+        priority: t.priority || "—",
+        ...t,
+      };
+    });
 
     setTasks(normalized);
   }, [apiResponse]);
@@ -787,7 +814,9 @@ export default function AdminTasksView() {
 
       if (filters.search) {
         const term = filters.search.toLowerCase();
-        const matchLead = t.leadName?.toLowerCase().includes(term);
+        const matchLead = (getLeadName(t.leadName) || t.leadName)
+          ?.toLowerCase()
+          .includes(term);
         const matchMobile = t.mobile?.includes(term);
         const matchTitle = t.title?.toLowerCase().includes(term);
         const matchRemark = t.remark?.toLowerCase().includes(term);
@@ -1531,7 +1560,7 @@ export default function AdminTasksView() {
                       <td className="py-3.5 px-4">
                         <div>
                           <p className="font-extrabold text-slate-900">
-                            {t.leadName}
+                            {getLeadName(t.leadName) || t.leadName}
                           </p>
                           <p className="text-[11px] text-slate-400 font-mono">
                             {t.mobile}
@@ -1724,6 +1753,7 @@ export default function AdminTasksView() {
         }}
         projectOptions={projectOptions}
         userOptions={userOptions}
+        leadOptions={leadOptions}
       />
 
       {/* Task View Details Modal */}
@@ -1774,7 +1804,8 @@ export default function AdminTasksView() {
                     Lead Contact
                   </span>
                   <p className="font-extrabold text-sm text-slate-900 mt-0.5">
-                    {selectedTaskForView.leadName}
+                    {getLeadName(selectedTaskForView.leadName) ||
+                      selectedTaskForView.leadName}
                   </p>
                   <p className="text-[11px] text-slate-500 font-mono mt-0.5">
                     {selectedTaskForView.mobile}
@@ -1930,6 +1961,7 @@ export default function AdminTasksView() {
         }}
         projectOptions={projectOptions}
         userOptions={userOptions}
+        leadOptions={leadOptions}
       />
 
       {/* Delete Confirmation Modal */}

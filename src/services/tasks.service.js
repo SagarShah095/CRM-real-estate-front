@@ -156,6 +156,8 @@ export const createTask = async (data, token = null) => {
       stage: rawPayload.stage || "site_visit_scheduled",
       preSalesAgentId: rawPayload.preSalesAgentId || "",
       priority: rawPayload.priority || "high",
+      ...(rawPayload.leadName ? { leadName: rawPayload.leadName } : {}),
+      ...(rawPayload.mobile ? { mobile: rawPayload.mobile } : {}),
     };
 
     const headers = {

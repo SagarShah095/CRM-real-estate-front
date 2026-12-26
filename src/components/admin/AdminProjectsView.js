@@ -112,7 +112,7 @@ export default function AdminProjectsView() {
       const newUrl = qs ? `${pathname}?${qs}` : pathname;
       router.push(newUrl, { scroll: false });
     },
-    [router, pathname, searchParams]
+    [router, pathname, searchParams],
   );
 
   const selectedProjectRef = useRef(selectedProjectForEdit);
@@ -132,7 +132,7 @@ export default function AdminProjectsView() {
         ((selectedProjectRef.current._id || selectedProjectRef.current.id) ===
           targetId ||
           String(
-            selectedProjectRef.current._id || selectedProjectRef.current.id
+            selectedProjectRef.current._id || selectedProjectRef.current.id,
           ) === String(targetId)) &&
         selectedProjectRef.current.name
       ) {
@@ -155,7 +155,7 @@ export default function AdminProjectsView() {
           found = list.find(
             (p) =>
               (p._id || p.id) === targetId ||
-              String(p._id || p.id) === String(targetId)
+              String(p._id || p.id) === String(targetId),
           );
           if (found && found.name) break;
         }
@@ -166,7 +166,7 @@ export default function AdminProjectsView() {
         const localMatch = projectsList.find(
           (p) =>
             (p._id || p.id) === targetId ||
-            String(p._id || p.id) === String(targetId)
+            String(p._id || p.id) === String(targetId),
         );
         if (localMatch && localMatch.name) {
           found = localMatch;
@@ -175,7 +175,7 @@ export default function AdminProjectsView() {
 
       return found;
     },
-    [queryClient, projectsList]
+    [queryClient, projectsList],
   );
 
   const handleOpenCreateDrawer = () => {
@@ -254,10 +254,13 @@ export default function AdminProjectsView() {
         (item.id || item._id) === targetId ||
         String(item.id || item._id) === String(targetId)
           ? { ...item, ...updatedProject }
-          : item
-      )
+          : item,
+      ),
     );
-    showToast("success", `Project "${updatedProject.name}" updated successfully!`);
+    showToast(
+      "success",
+      `Project "${updatedProject.name}" updated successfully!`,
+    );
     handleCloseDrawer();
     refetch();
   };
@@ -270,11 +273,11 @@ export default function AdminProjectsView() {
     try {
       await deleteMutation.mutateAsync(targetId);
       setProjectsList((prev) =>
-        prev.filter((p) => (p.id || p._id) !== targetId)
+        prev.filter((p) => (p.id || p._id) !== targetId),
       );
       showToast(
         "success",
-        `Project "${projectToDelete.name}" was deleted successfully.`
+        `Project "${projectToDelete.name}" was deleted successfully.`,
       );
       setIsDeleteModalOpen(false);
       setProjectToDelete(null);
@@ -309,13 +312,13 @@ export default function AdminProjectsView() {
   // Calculate stats
   const totalUnitsCount = (projectsList || []).reduce(
     (sum, p) => sum + (Number(p?.totalUnits) || 0),
-    0
+    0,
   );
   const underConstructionCount = (projectsList || []).filter(
-    (p) => p?.status === "under_construction"
+    (p) => p?.status === "under_construction",
   ).length;
   const readyCount = (projectsList || []).filter(
-    (p) => p?.status === "ready_to_move" || p?.status === "completed"
+    (p) => p?.status === "ready_to_move" || p?.status === "completed",
   ).length;
 
   return (
@@ -352,7 +355,8 @@ export default function AdminProjectsView() {
             Real Estate Projects
           </h1>
           <p className="text-xs text-slate-500 mt-1 max-w-xl">
-            Manage residential, commercial & township developments, towers, units, and RERA certifications.
+            Manage residential, commercial & township developments, towers,
+            units, and RERA certifications.
           </p>
         </div>
 
@@ -374,7 +378,7 @@ export default function AdminProjectsView() {
             className="flex items-center gap-2 px-4 py-2.5 bg-primary hover:bg-orange-600 text-white rounded-xl text-xs font-bold shadow-md shadow-orange-500/20 transition-all cursor-pointer"
           >
             <Plus className="h-4 w-4" />
-            <span>+ Add Project</span>
+            <span>Add Project</span>
           </button>
         </div>
       </div>
@@ -584,7 +588,7 @@ export default function AdminProjectsView() {
               className="flex items-center gap-1.5 px-4 py-2.5 bg-primary hover:bg-orange-600 text-white rounded-xl text-xs font-bold shadow-md shadow-orange-500/20 transition-all cursor-pointer"
             >
               <Plus className="h-3.5 w-3.5" />
-              <span>+ Add Project</span>
+              <span>Add Project</span>
             </button>
           </div>
         </div>
@@ -661,7 +665,9 @@ export default function AdminProjectsView() {
                         Towers
                       </span>
                       <span className="text-sm font-black text-slate-800">
-                        {p.totalTowers || (Array.isArray(p.towers) ? p.towers.length : 1)} Towers
+                        {p.totalTowers ||
+                          (Array.isArray(p.towers) ? p.towers.length : 1)}{" "}
+                        Towers
                       </span>
                     </div>
                     <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100">

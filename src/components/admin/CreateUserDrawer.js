@@ -380,8 +380,8 @@ export default function CreateUserDrawer({
           ),
           useSimBasedCalling: Boolean(
             raw.useSimBasedCalling ??
-              editUser.useSimBasedCalling ??
-              editUser.callLogSync,
+            editUser.useSimBasedCalling ??
+            editUser.callLogSync,
           ),
           appAccess: Boolean(raw.appAccess ?? editUser.appAccess ?? true),
           password: "",
@@ -738,7 +738,9 @@ export default function CreateUserDrawer({
         const response = await updateUser(targetId, editPayload);
 
         if (response?.success !== false && !response?.error) {
-          setSuccessMessage("User updated successfully via /api/v1/users/{id}!");
+          setSuccessMessage(
+            "User updated successfully via /api/v1/users/{id}!",
+          );
 
           const roleDisplay =
             roleToSend === "channel_partner"
@@ -753,7 +755,8 @@ export default function CreateUserDrawer({
             id: targetId,
             role: roleDisplay,
             mobile: editPayload.phone,
-            _raw: response?.data || response?.user || { ...editUser, ...editPayload },
+            _raw: response?.data ||
+              response?.user || { ...editUser, ...editPayload },
           };
 
           if (onUserUpdated) {
@@ -788,10 +791,7 @@ export default function CreateUserDrawer({
                   : "Employee";
 
             const backendUser =
-              response?.data?.user ||
-              response?.data ||
-              response?.user ||
-              {};
+              response?.data?.user || response?.data || response?.user || {};
 
             const createdUser = {
               ...payload,
@@ -814,12 +814,10 @@ export default function CreateUserDrawer({
               monthlyTargetValue: payload.monthlyTargetValue || 15000000,
               incentivePlanId:
                 payload.incentivePlanId || "plan-incentive-standard",
-              companyName:
-                payload.companyName || "Shree Gajanand Real Estate",
+              companyName: payload.companyName || "Shree Gajanand Real Estate",
               gstin: payload.gstin || "24AAACS9988Z1Z2",
               reraRegistrationNo:
-                payload.reraRegistrationNo ||
-                "PR/GJ/AHMEDABAD/2026/00981",
+                payload.reraRegistrationNo || "PR/GJ/AHMEDABAD/2026/00981",
               brokeragePlanId:
                 payload.brokeragePlanId || "plan-brokerage-standard",
               rewardPlanId: payload.rewardPlanId || "plan-reward-gold",
@@ -1348,7 +1346,9 @@ export default function CreateUserDrawer({
                       onChange={(e) =>
                         handleInputChange("password", e.target.value)
                       }
-                      placeholder={isEdit ? "Leave blank if unchanged" : "••••••••"}
+                      placeholder={
+                        isEdit ? "Leave blank if unchanged" : "••••••••"
+                      }
                       className={`w-full pl-9 pr-10 py-2 bg-white border rounded-xl text-slate-900 focus:outline-none focus:border-primary font-semibold transition-all ${
                         !isEdit && attemptedSubmit && !formData.password.trim()
                           ? "border-red-400 ring-1 ring-red-300 bg-red-50/30"
@@ -1397,7 +1397,9 @@ export default function CreateUserDrawer({
                       onChange={(e) =>
                         handleInputChange("confirmPassword", e.target.value)
                       }
-                      placeholder={isEdit ? "Leave blank if unchanged" : "••••••••"}
+                      placeholder={
+                        isEdit ? "Leave blank if unchanged" : "••••••••"
+                      }
                       className={`w-full pl-9 pr-10 py-2 bg-white border rounded-xl text-slate-900 focus:outline-none focus:border-primary font-semibold transition-all ${
                         !isEdit &&
                         attemptedSubmit &&
@@ -2093,7 +2095,11 @@ export default function CreateUserDrawer({
                 {isSubmitting ? (
                   <>
                     <RefreshCw className="h-4 w-4 animate-spin" />
-                    <span>{isEdit ? "Calling PUT /api/v1/users..." : "Calling /api/v1/users..."}</span>
+                    <span>
+                      {isEdit
+                        ? "Calling PUT /api/v1/users..."
+                        : "Calling /api/v1/users..."}
+                    </span>
                   </>
                 ) : isAllDataFilled ? (
                   <>
@@ -2103,7 +2109,11 @@ export default function CreateUserDrawer({
                 ) : (
                   <>
                     <AlertCircle className="h-4 w-4 text-amber-500" />
-                    <span>{isEdit ? "Update User (Incomplete)" : "Create User (Incomplete)"}</span>
+                    <span>
+                      {isEdit
+                        ? "Update User (Incomplete)"
+                        : "Create User (Incomplete)"}
+                    </span>
                   </>
                 )}
               </button>

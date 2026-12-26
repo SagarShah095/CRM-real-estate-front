@@ -17,7 +17,10 @@ import {
   CheckCircle,
 } from "lucide-react";
 
-export default function AdminDashboardView({ onNavigateToTasks, onAddLeadClick }) {
+export default function AdminDashboardView({
+  onNavigateToTasks,
+  onAddLeadClick,
+}) {
   const router = useRouter();
   const [selectedTeam, setSelectedTeam] = useState("All Teams");
   const [selectedAgent, setSelectedAgent] = useState("All Agents");
@@ -42,10 +45,10 @@ export default function AdminDashboardView({ onNavigateToTasks, onAddLeadClick }
   // Lead Stage donut data (matches image 2)
   const leadStageData = [
     { label: "New Leads", percentage: 79, count: 1175, color: "#2563eb" }, // Blue
-    { label: "Qualified", percentage: 12, count: 178, color: "#3b82f6" },  // Light Blue
-    { label: "Negotiation", percentage: 4.7, count: 70, color: "#60a5fa" },// Sky Blue
-    { label: "Contacted", percentage: 3.77, count: 56, color: "#93c5fd" },// Very Soft Blue
-    { label: "Closed", percentage: 1.08, count: 16, color: "#bfdbfe" },   // Ice Blue
+    { label: "Qualified", percentage: 12, count: 178, color: "#3b82f6" }, // Light Blue
+    { label: "Negotiation", percentage: 4.7, count: 70, color: "#60a5fa" }, // Sky Blue
+    { label: "Contacted", percentage: 3.77, count: 56, color: "#93c5fd" }, // Very Soft Blue
+    { label: "Closed", percentage: 1.08, count: 16, color: "#bfdbfe" }, // Ice Blue
   ];
 
   const recentActivities = [
@@ -146,13 +149,13 @@ export default function AdminDashboardView({ onNavigateToTasks, onAddLeadClick }
             <span>Export</span>
           </button>
 
-          <button
+          {/* <button
             onClick={handleAddLead}
             className="flex items-center gap-2 px-4 py-2 bg-primary hover:bg-orange-600 text-white rounded-xl text-xs font-bold shadow-md shadow-orange-500/20 transition-all cursor-pointer"
           >
             <Plus className="h-4 w-4" />
             <span>+ Add Lead</span>
-          </button>
+          </button> */}
         </div>
       </div>
 
@@ -169,14 +172,18 @@ export default function AdminDashboardView({ onNavigateToTasks, onAddLeadClick }
                 <span className="h-2 w-2 rounded-full bg-blue-600" />
                 Total
               </span>
-              <span className="text-slate-900 text-sm font-extrabold">1488</span>
+              <span className="text-slate-900 text-sm font-extrabold">
+                1488
+              </span>
             </div>
             <div className="flex items-center justify-between font-bold">
               <span className="flex items-center gap-2 text-slate-600">
                 <span className="h-2 w-2 rounded-full bg-emerald-500" />
                 Fresh
               </span>
-              <span className="text-slate-900 text-sm font-extrabold">1485</span>
+              <span className="text-slate-900 text-sm font-extrabold">
+                1485
+              </span>
             </div>
             <div className="flex items-center justify-between">
               <span className="flex items-center gap-2 text-slate-600">
@@ -249,35 +256,51 @@ export default function AdminDashboardView({ onNavigateToTasks, onAddLeadClick }
           {/* Activity Metrics Grid */}
           <div className="grid grid-cols-4 gap-4 text-center py-1">
             <div className="bg-slate-50/80 p-2.5 rounded-xl border border-slate-100">
-              <p className="text-[10px] text-slate-500 font-semibold mb-1">Tasks</p>
+              <p className="text-[10px] text-slate-500 font-semibold mb-1">
+                Tasks
+              </p>
               <p className="text-lg font-black text-slate-900">2</p>
             </div>
             <div className="bg-slate-50/80 p-2.5 rounded-xl border border-slate-100">
-              <p className="text-[10px] text-slate-500 font-semibold mb-1">Total Offline Calls</p>
+              <p className="text-[10px] text-slate-500 font-semibold mb-1">
+                Total Offline Calls
+              </p>
               <p className="text-lg font-black text-slate-900">10</p>
             </div>
             <div className="bg-slate-50/80 p-2.5 rounded-xl border border-slate-100">
-              <p className="text-[10px] text-slate-500 font-semibold mb-1">Total IVR Calls</p>
+              <p className="text-[10px] text-slate-500 font-semibold mb-1">
+                Total IVR Calls
+              </p>
               <p className="text-lg font-black text-slate-900">10</p>
             </div>
             <div className="bg-slate-50/80 p-2.5 rounded-xl border border-slate-100">
-              <p className="text-[10px] text-slate-500 font-semibold mb-1">Meetings</p>
+              <p className="text-[10px] text-slate-500 font-semibold mb-1">
+                Meetings
+              </p>
               <p className="text-lg font-black text-slate-900">1</p>
             </div>
             <div className="bg-slate-50/80 p-2.5 rounded-xl border border-slate-100">
-              <p className="text-[10px] text-slate-500 font-semibold mb-1">Calls To Lead</p>
+              <p className="text-[10px] text-slate-500 font-semibold mb-1">
+                Calls To Lead
+              </p>
               <p className="text-lg font-black text-slate-900">2</p>
             </div>
             <div className="bg-slate-50/80 p-2.5 rounded-xl border border-slate-100">
-              <p className="text-[10px] text-slate-500 font-semibold mb-1">Calls To Contact</p>
+              <p className="text-[10px] text-slate-500 font-semibold mb-1">
+                Calls To Contact
+              </p>
               <p className="text-lg font-black text-slate-900">2</p>
             </div>
             <div className="bg-slate-50/80 p-2.5 rounded-xl border border-slate-100">
-              <p className="text-[10px] text-slate-500 font-semibold mb-1">Site Visit Scheduled</p>
+              <p className="text-[10px] text-slate-500 font-semibold mb-1">
+                Site Visit Scheduled
+              </p>
               <p className="text-lg font-black text-slate-900">0</p>
             </div>
             <div className="bg-slate-50/80 p-2.5 rounded-xl border border-slate-100">
-              <p className="text-[10px] text-slate-500 font-semibold mb-1">Site Visit Completed</p>
+              <p className="text-[10px] text-slate-500 font-semibold mb-1">
+                Site Visit Completed
+              </p>
               <p className="text-lg font-black text-slate-900">0</p>
             </div>
           </div>
@@ -293,7 +316,9 @@ export default function AdminDashboardView({ onNavigateToTasks, onAddLeadClick }
               <h3 className="text-xs font-bold text-slate-800 uppercase tracking-wider">
                 Lead Stage Analysis
               </h3>
-              <p className="text-[10px] text-slate-400 mt-0.5">Active Leads (1,488)</p>
+              <p className="text-[10px] text-slate-400 mt-0.5">
+                Active Leads (1,488)
+              </p>
             </div>
             <button className="text-slate-400 hover:text-slate-600">
               <TrendingUp className="h-4 w-4" />
@@ -302,7 +327,10 @@ export default function AdminDashboardView({ onNavigateToTasks, onAddLeadClick }
 
           {/* SVG Donut Chart */}
           <div className="relative flex items-center justify-center my-2">
-            <svg className="w-44 h-44 transform -rotate-90" viewBox="0 0 100 100">
+            <svg
+              className="w-44 h-44 transform -rotate-90"
+              viewBox="0 0 100 100"
+            >
               {/* Ring Background */}
               <circle
                 cx="50"
@@ -364,14 +392,19 @@ export default function AdminDashboardView({ onNavigateToTasks, onAddLeadClick }
             </svg>
             <div className="absolute flex flex-col items-center justify-center text-center">
               <span className="text-xl font-extrabold text-slate-900">79%</span>
-              <span className="text-[10px] font-bold text-slate-500">New Leads</span>
+              <span className="text-[10px] font-bold text-slate-500">
+                New Leads
+              </span>
             </div>
           </div>
 
           {/* Donut Legend */}
           <div className="grid grid-cols-2 gap-2 text-[11px] font-semibold border-t border-slate-100 pt-3">
             {leadStageData.map((stage) => (
-              <div key={stage.label} className="flex items-center justify-between px-1">
+              <div
+                key={stage.label}
+                className="flex items-center justify-between px-1"
+              >
                 <span className="flex items-center gap-1.5 text-slate-600">
                   <span
                     className="h-2 w-2 rounded-full shrink-0"
@@ -379,7 +412,9 @@ export default function AdminDashboardView({ onNavigateToTasks, onAddLeadClick }
                   />
                   {stage.label}
                 </span>
-                <span className="font-bold text-slate-800">{stage.percentage}%</span>
+                <span className="font-bold text-slate-800">
+                  {stage.percentage}%
+                </span>
               </div>
             ))}
           </div>
@@ -394,7 +429,9 @@ export default function AdminDashboardView({ onNavigateToTasks, onAddLeadClick }
           <div className="space-y-3 my-auto">
             {/* KPI Item 1 */}
             <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/60 flex items-center justify-between hover:border-red-200 transition-colors">
-              <span className="text-xs font-semibold text-slate-700">Untouched Leads</span>
+              <span className="text-xs font-semibold text-slate-700">
+                Untouched Leads
+              </span>
               <span className="px-2.5 py-1 rounded-full bg-red-50 text-red-600 font-extrabold text-xs">
                 2
               </span>
@@ -402,7 +439,9 @@ export default function AdminDashboardView({ onNavigateToTasks, onAddLeadClick }
 
             {/* KPI Item 2 */}
             <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/60 flex items-center justify-between hover:border-amber-200 transition-colors">
-              <span className="text-xs font-semibold text-slate-700">No Followups Leads</span>
+              <span className="text-xs font-semibold text-slate-700">
+                No Followups Leads
+              </span>
               <span className="px-2.5 py-1 rounded-full bg-amber-50 text-amber-600 font-extrabold text-xs">
                 1482
               </span>
@@ -410,7 +449,9 @@ export default function AdminDashboardView({ onNavigateToTasks, onAddLeadClick }
 
             {/* KPI Item 3 */}
             <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/60 flex items-center justify-between hover:border-red-200 transition-colors">
-              <span className="text-xs font-semibold text-slate-700">Overdue Task Leads</span>
+              <span className="text-xs font-semibold text-slate-700">
+                Overdue Task Leads
+              </span>
               <span className="px-2.5 py-1 rounded-full bg-red-50 text-red-600 font-extrabold text-xs">
                 1
               </span>
@@ -451,7 +492,9 @@ export default function AdminDashboardView({ onNavigateToTasks, onAddLeadClick }
                     <Icon className="h-4 w-4" />
                   </div>
                   <div className="flex-1 min-w-0">
-                    <p className="font-bold text-slate-800 truncate">{act.title}</p>
+                    <p className="font-bold text-slate-800 truncate">
+                      {act.title}
+                    </p>
                     <p className="text-[11px] text-slate-400 mt-0.5">
                       {act.time} · {act.duration}
                     </p>

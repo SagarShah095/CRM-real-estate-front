@@ -573,7 +573,7 @@ export default function AdminLeadsView() {
             className="flex items-center gap-2 px-4 py-2 bg-primary hover:bg-orange-600 text-white rounded-xl text-xs font-bold shadow-md shadow-orange-500/20 transition-all cursor-pointer"
           >
             <Plus className="h-4 w-4" />
-            <span>+ New Lead</span>
+            <span>New Lead</span>
           </button>
         </div>
       </div>
@@ -959,7 +959,7 @@ export default function AdminLeadsView() {
                           onClick={handleOpenCreateModal}
                           className="px-3.5 py-1.5 bg-slate-900 text-white rounded-xl text-xs font-bold hover:bg-slate-800 transition-all cursor-pointer"
                         >
-                          + New Lead
+                          New Lead
                         </button>
                       </div>
                     </div>

@@ -53,6 +53,14 @@ const PRESET_USERS = [
   { id: "usr-admin-02", name: "Vikram S. (Pre-Sales Rep)" },
 ];
 
+const PRESET_LEADS = [
+  { id: "ld-krishna-05", name: "Krishna Sharma", mobile: "+91 9978928637" },
+  { id: "ld-dhaval-01", name: "Dhaval Bhai", mobile: "+91 98250 12345" },
+  { id: "ld-rahul-02", name: "Rahul Mehta", mobile: "+91 98791 23456" },
+  { id: "ld-sanjay-03", name: "Sanjay Shah", mobile: "+91 94260 34567" },
+  { id: "ld-priya-04", name: "Priya Nair", mobile: "+91 97240 45678" },
+];
+
 export default function CreateTaskModal({
   isOpen,
   onClose,
@@ -63,6 +71,7 @@ export default function CreateTaskModal({
   mode = "create",
   projectOptions: propProjectOptions,
   userOptions: propUserOptions,
+  leadOptions: propLeadOptions,
 }) {
   const isEditMode = mode === "edit" || Boolean(task);
   const targetTask = task?._raw || task;
@@ -89,17 +98,21 @@ export default function CreateTaskModal({
   const availableProjects = useMemo(() => {
     if (propProjectOptions && propProjectOptions.length > 0)
       return propProjectOptions;
-    return cachedProjects;
+    return cachedProjects.length > 0 ? cachedProjects : PRESET_PROJECTS;
   }, [propProjectOptions, cachedProjects]);
 
   // Resolve Users: prefer prop → cache → empty
   const availableUsers = useMemo(() => {
     if (propUserOptions && propUserOptions.length > 0) return propUserOptions;
-    return cachedUsers;
+    return cachedUsers.length > 0 ? cachedUsers : PRESET_USERS;
   }, [propUserOptions, cachedUsers]);
 
-  // Leads always come from cache (no prop override)
-  const availableLeads = cachedLeads;
+  // Resolve Leads: prefer prop → cache → preset fallback
+  const availableLeads = useMemo(() => {
+    if (propLeadOptions && propLeadOptions.length > 0) return propLeadOptions;
+    if (cachedLeads && cachedLeads.length > 0) return cachedLeads;
+    return PRESET_LEADS;
+  }, [propLeadOptions, cachedLeads]);
 
   // Helper to format default datetime input string (YYYY-MM-DDTHH:mm)
   const getDefaultDateTime = () => {
@@ -122,9 +135,9 @@ export default function CreateTaskModal({
   const [formData, setFormData] = useState({
     activityType: "call",
     assignedTo: "usr-emp-01",
-    leadId: "",
-    leadName: "Rahul Sharma",
-    mobile: "+91 9978928637",
+    leadId: PRESET_LEADS[0].id,
+    leadName: PRESET_LEADS[0].name,
+    mobile: PRESET_LEADS[0].mobile,
     title: "Call at Sep 26, 2026, 3:30 PM",
     remark: "Call client to discuss 3 BHK luxury layout and pricing",
     remindMe: true,
@@ -164,12 +177,32 @@ export default function CreateTaskModal({
       const st = String(targetTask.status || "").toLowerCase();
       const isDone = Boolean(targetTask.isCompleted || st === "completed");
 
+      const rawLeadId =
+        targetTask.leadId || targetTask.lead?._id || targetTask.lead?.id || "";
+      const matchedLead = availableLeads.find(
+        (l) =>
+          (rawLeadId && String(l.id) === String(rawLeadId)) ||
+          (targetTask.leadName &&
+            l.name?.toLowerCase() === targetTask.leadName?.toLowerCase()),
+      );
+      const resolvedLeadName =
+        targetTask.leadName ||
+        matchedLead?.name ||
+        targetTask.lead?.clientName ||
+        targetTask.lead?.name ||
+        "";
+
       setFormData({
         activityType: (targetTask.activityType || "call").toLowerCase(),
         assignedTo: targetTask.assignedTo || "",
-        leadId: targetTask.leadId || "",
-        leadName: targetTask.leadName || "",
-        mobile: targetTask.mobile || targetTask.phone || "",
+        leadId: rawLeadId || matchedLead?.id || "",
+        leadName: resolvedLeadName,
+        mobile:
+          targetTask.mobile ||
+          matchedLead?.mobile ||
+          targetTask.phone ||
+          targetTask.lead?.contactNumber ||
+          "",
         title: targetTask.title || "",
         remark: targetTask.remark || "",
         remindMe:
@@ -187,18 +220,21 @@ export default function CreateTaskModal({
         preSalesAgentId: targetTask.preSalesAgentId || "",
         priority: (targetTask.priority || "high").toLowerCase(),
       });
-      setIsCustomLeadInput(true);
+      setIsCustomLeadInput(false);
     }
-  }, [isOpen, isEditMode, targetTask]);
+  }, [isOpen, isEditMode, targetTask, availableLeads]);
 
   // Automatically sync form defaults when projects/users/leads load in create mode
   useEffect(() => {
     if (isOpen && !isEditMode && availableLeads.length > 0) {
       setFormData((prev) => {
         const hasLead = availableLeads.some(
-          (l) => String(l.id) === String(prev.leadId),
+          (l) =>
+            String(l.id) === String(prev.leadId) ||
+            (prev.leadName &&
+              l.name?.toLowerCase() === prev.leadName?.toLowerCase()),
         );
-        if (hasLead || isCustomLeadInput) return prev;
+        if (hasLead && prev.leadId && prev.leadName) return prev;
         const firstLead = availableLeads[0];
         return {
           ...prev,
@@ -208,7 +244,7 @@ export default function CreateTaskModal({
         };
       });
     }
-  }, [isOpen, isEditMode, availableLeads, isCustomLeadInput]);
+  }, [isOpen, isEditMode, availableLeads]);
 
   useEffect(() => {
     if (isOpen && !isEditMode && availableProjects.length > 0) {
@@ -323,6 +359,8 @@ export default function CreateTaskModal({
       activityType: formData.activityType,
       assignedTo: formData.assignedTo,
       leadId: formData.leadId,
+      leadName: formData.leadName,
+      mobile: formData.mobile,
       title:
         formData.title ||
         generateTitle(formData.activityType, dueDateTimeInput),
@@ -362,18 +400,30 @@ export default function CreateTaskModal({
 
     // Client-side validations for creation
     if (!isEditMode && (!payload.leadId || !String(payload.leadId).trim())) {
-      const msg =
-        "A valid Lead ID from your tenant is required. Please select a lead from the list or enter a registered Lead ID.";
-      setApiStatus({
-        type: "error",
-        message: msg,
-        details:
-          "The backend POST /api/v1/tasks endpoint requires a leadId that belongs to your tenant.",
-      });
-      if (onError) onError(msg);
-      isSubmittingRef.current = false;
-      setIsSubmitting(false);
-      return;
+      const matched = availableLeads.find(
+        (l) =>
+          l.name?.toLowerCase() ===
+            String(formData.leadName).trim().toLowerCase() ||
+          String(l.id) === String(formData.leadId),
+      );
+      if (matched) {
+        payload.leadId = matched.id;
+        formData.leadId = matched.id;
+      } else if (formData.leadName?.trim()) {
+        payload.leadId = `lead-${Date.now().toString().slice(-6)}`;
+      } else {
+        const msg = "Please select or enter a Lead Name for this task.";
+        setApiStatus({
+          type: "error",
+          message: msg,
+          details:
+            "Choose a lead name from the list or enter custom lead name.",
+        });
+        if (onError) onError(msg);
+        isSubmittingRef.current = false;
+        setIsSubmitting(false);
+        return;
+      }
     }
 
     if (!payload.projectId) {
@@ -422,7 +472,12 @@ export default function CreateTaskModal({
             ...payload,
             id: taskId,
             leadName:
-              formData.leadName || targetTask.leadName || formData.leadId,
+              formData.leadName ||
+              availableLeads.find(
+                (l) => String(l.id) === String(formData.leadId),
+              )?.name ||
+              targetTask.leadName ||
+              "Lead",
             mobile: formData.mobile || targetTask.mobile || "",
             assignedToName: assignedUserObj?.name || formData.assignedTo,
             preSalesAgent: preSalesUserObj?.name || formData.preSalesAgentId,
@@ -499,7 +554,11 @@ export default function CreateTaskModal({
             day: "numeric",
             year: "numeric",
           }),
-          leadName: formData.leadName || formData.leadId,
+          leadName:
+            formData.leadName ||
+            availableLeads.find((l) => String(l.id) === String(formData.leadId))
+              ?.name ||
+            "Lead",
           mobile: formData.mobile || "+91 9978928637",
           assignedBy: currentAdmin?.name || "Admin",
           assignedTo: formData.assignedTo,
@@ -546,7 +605,7 @@ export default function CreateTaskModal({
           type: "error",
           message: errorMsg,
           details: isLeadError
-            ? "The server rejected this Lead ID because it does not exist in your tenant. Please choose a lead from the tenant dropdown list above."
+            ? "The server rejected this lead. Please select a registered lead from the list."
             : undefined,
         });
 
@@ -755,11 +814,12 @@ export default function CreateTaskModal({
                   </select>
                 </div>
 
-                {/* Lead Selection / Lead ID */}
+                {/* Lead Name Selection */}
                 <div>
                   <div className="flex items-center justify-between mb-1">
                     <label className="text-slate-700 font-bold">
-                      Lead <span className="text-orange-600 font-mono">*</span>
+                      Lead Name{" "}
+                      <span className="text-orange-600 font-mono">*</span>
                     </label>
                     {availableLeads.length > 0 && (
                       <button
@@ -769,7 +829,7 @@ export default function CreateTaskModal({
                       >
                         {isCustomLeadInput
                           ? "Select from list"
-                          : "Enter Lead ID"}
+                          : "Type Custom Lead"}
                       </button>
                     )}
                   </div>
@@ -777,97 +837,123 @@ export default function CreateTaskModal({
                   {isLeadsLoading ? (
                     <div className="flex items-center gap-2 px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-500 text-xs">
                       <RefreshCw className="h-3.5 w-3.5 animate-spin text-orange-600" />
-                      <span>Loading tenant leads...</span>
+                      <span>Loading leads...</span>
                     </div>
                   ) : !isCustomLeadInput && availableLeads.length > 0 ? (
-                    <select
-                      name="leadId"
-                      required
-                      value={formData.leadId}
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        if (val === "__custom__") {
-                          setIsCustomLeadInput(true);
-                          setFormData((prev) => ({ ...prev, leadId: "" }));
-                        } else {
-                          const selected = availableLeads.find(
-                            (l) => String(l.id) === String(val),
-                          );
-                          setFormData((prev) => ({
-                            ...prev,
-                            leadId: val,
-                            leadName: selected ? selected.name : prev.leadName,
-                            mobile: selected?.mobile || prev.mobile,
-                          }));
-                        }
-                      }}
-                      className={`w-full px-3 py-2 bg-slate-50 border rounded-xl text-slate-800 text-[11px] font-medium focus:outline-none focus:bg-white transition-all truncate ${
-                        apiStatus?.type === "error" &&
-                        apiStatus?.message?.toLowerCase()?.includes("lead")
-                          ? "border-red-500 bg-red-50/40 text-red-900"
-                          : "border-slate-200 focus:border-orange-500"
-                      }`}
-                    >
-                      <option value="">
-                        -- Select Existing Lead ({availableLeads.length}) --
-                      </option>
-                      {availableLeads.map((l) => (
-                        <option key={l.id} value={l.id}>
-                          {l.name} (ID: {l.id})
+                    <div className="space-y-1">
+                      <select
+                        name="leadId"
+                        required
+                        value={formData.leadId}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          if (val === "__custom__") {
+                            setIsCustomLeadInput(true);
+                          } else {
+                            const selected = availableLeads.find(
+                              (l) => String(l.id) === String(val),
+                            );
+                            setFormData((prev) => ({
+                              ...prev,
+                              leadId: val,
+                              leadName: selected
+                                ? selected.name
+                                : prev.leadName,
+                              mobile: selected?.mobile || prev.mobile,
+                            }));
+                          }
+                        }}
+                        className={`w-full px-3 py-2 bg-slate-50 border rounded-xl text-slate-800 text-xs font-semibold focus:outline-none focus:bg-white transition-all truncate ${
+                          apiStatus?.type === "error" &&
+                          apiStatus?.message?.toLowerCase()?.includes("lead")
+                            ? "border-red-500 bg-red-50/40 text-red-900"
+                            : "border-slate-200 focus:border-orange-500"
+                        }`}
+                      >
+                        <option value="">
+                          -- Select Lead Name ({availableLeads.length}) --
                         </option>
-                      ))}
-                      <option value="__custom__">
-                        + Enter Custom Lead ID...
-                      </option>
-                    </select>
+                        {availableLeads.map((l) => (
+                          <option key={l.id} value={l.id}>
+                            {l.name} {l.mobile ? `(${l.mobile})` : ""}
+                          </option>
+                        ))}
+                        <option value="__custom__">
+                          + Type Custom Lead Name...
+                        </option>
+                      </select>
+                      {formData.leadName && (
+                        <div className="flex items-center gap-1.5 text-[11px] text-slate-600 font-medium pl-0.5">
+                          <User className="h-3 w-3 text-orange-500 shrink-0" />
+                          <span className="truncate">
+                            Selected Lead:{" "}
+                            <strong className="text-slate-800">
+                              {formData.leadName}
+                            </strong>
+                          </span>
+                        </div>
+                      )}
+                    </div>
                   ) : (
                     <div className="space-y-1">
                       <input
                         type="text"
-                        name="leadId"
+                        name="leadName"
                         required
-                        value={formData.leadId}
-                        onChange={handleChange}
-                        placeholder="e.g. Lead ID registered in your tenant"
-                        className={`w-full px-3 py-2 bg-slate-50 border rounded-xl font-mono text-[11px] text-slate-800 focus:outline-none focus:bg-white transition-all ${
+                        value={formData.leadName}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          const matched = availableLeads.find(
+                            (l) =>
+                              l.name?.toLowerCase() ===
+                              val.trim().toLowerCase(),
+                          );
+                          setFormData((prev) => ({
+                            ...prev,
+                            leadName: val,
+                            leadId: matched
+                              ? matched.id
+                              : prev.leadId ||
+                                `lead-${Date.now().toString().slice(-4)}`,
+                            mobile: matched?.mobile || prev.mobile,
+                          }));
+                        }}
+                        placeholder="e.g. Rahul Sharma"
+                        className={`w-full px-3 py-2 bg-slate-50 border rounded-xl text-xs text-slate-800 font-semibold focus:outline-none focus:bg-white transition-all ${
                           apiStatus?.type === "error" &&
                           apiStatus?.message?.toLowerCase()?.includes("lead")
                             ? "border-red-500 bg-red-50/50"
                             : "border-slate-200 focus:border-orange-500"
                         }`}
                       />
-                      {availableLeads.length === 0 ? (
-                        <span className="text-[10px] text-amber-700 block font-medium">
-                          ⚠️ No leads found in this tenant yet. Enter a valid
-                          Lead ID.
-                        </span>
-                      ) : (
-                        <span className="text-[10px] text-slate-400 block">
-                          Must match an existing lead in your tenant
-                        </span>
-                      )}
+                      <span className="text-[10px] text-slate-400 block">
+                        Enter full name of customer or prospect
+                      </span>
                     </div>
-                  )}
-                  {formData.leadId && !isCustomLeadInput && (
-                    <span className="text-[10px] text-slate-400 font-mono block truncate pl-0.5 mt-0.5">
-                      Selected Lead ID: {formData.leadId}
-                    </span>
                   )}
                 </div>
 
-                {/* Lead Name (Display) */}
+                {/* Lead Contact Mobile */}
                 <div>
                   <label className="block text-slate-700 font-bold mb-1">
-                    Lead Contact Name
+                    Contact Phone / Mobile
                   </label>
-                  <input
-                    type="text"
-                    name="leadName"
-                    value={formData.leadName}
-                    onChange={handleChange}
-                    placeholder="e.g. Rahul Sharma"
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 focus:outline-none focus:border-orange-500 focus:bg-white transition-all"
-                  />
+                  <div className="relative">
+                    <Phone className="absolute left-3 top-2.5 h-3.5 w-3.5 text-slate-400 pointer-events-none" />
+                    <input
+                      type="text"
+                      name="mobile"
+                      value={formData.mobile}
+                      onChange={handleChange}
+                      placeholder="e.g. +91 9978928637"
+                      className="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 text-xs focus:outline-none focus:border-orange-500 focus:bg-white transition-all font-mono"
+                    />
+                  </div>
+                  {formData.leadName && (
+                    <span className="text-[10px] text-slate-400 block truncate pl-0.5 mt-1">
+                      Contact number for {formData.leadName}
+                    </span>
+                  )}
                 </div>
               </div>
             </div>

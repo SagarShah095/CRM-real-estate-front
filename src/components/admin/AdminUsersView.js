@@ -766,7 +766,7 @@ export default function AdminUsersView() {
               className="flex items-center gap-2 px-4 py-2 bg-primary hover:bg-orange-600 text-white rounded-xl text-xs font-bold shadow-md shadow-orange-500/20 transition-all cursor-pointer"
             >
               <Plus className="h-4 w-4" />
-              <span>+ Add User</span>
+              <span>Add User</span>
             </button>
 
             {/* Search Input Box */}
@@ -898,7 +898,7 @@ export default function AdminUsersView() {
                           className="flex items-center gap-1.5 px-4 py-2 bg-primary hover:bg-orange-600 text-white rounded-xl text-xs font-bold shadow-md shadow-orange-500/20 transition-all cursor-pointer"
                         >
                           <Plus className="h-3.5 w-3.5" />
-                          <span>+ Add User</span>
+                          <span>Add User</span>
                         </button>
                       </div>
                     </div>

@@ -175,16 +175,34 @@ export function useDropdownData({
   const leadsList = useMemo(() => {
     const list =
       leadsData?.data?.leads ||
+      leadsData?.data?.data ||
       leadsData?.data ||
       leadsData?.leads ||
       (Array.isArray(leadsData) ? leadsData : []);
     if (!Array.isArray(list) || list.length === 0) return [];
-    return list.map((l) => ({
-      id: l._id || l.id || l.leadId,
-      name: l.name || l.leadName || l.fullName || "Lead",
-      mobile: l.phone || l.mobile || l.contactNumber || "",
-      stage: l.stage || "new",
-    }));
+    return list.map((l) => {
+      const fn = l.firstName || "";
+      const ln = l.lastName || "";
+      const fullName = `${fn} ${ln}`.trim();
+      const name =
+        l.clientName ||
+        l.leadName ||
+        l.name ||
+        l.fullName ||
+        fullName ||
+        "Lead";
+      return {
+        id: l._id || l.id || l.leadId,
+        name,
+        mobile:
+          l.phone ||
+          l.mobile ||
+          l.contactNumber ||
+          (Array.isArray(l.contactNumbers) ? l.contactNumbers[0] : "") ||
+          "",
+        stage: l.stage || "new",
+      };
+    });
   }, [leadsData]);
 
   return {

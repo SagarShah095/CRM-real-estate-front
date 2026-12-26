@@ -16,6 +16,7 @@ export default function EditTaskModal({
   onError,
   projectOptions,
   userOptions,
+  leadOptions,
 }) {
   return (
     <CreateTaskModal
@@ -27,6 +28,7 @@ export default function EditTaskModal({
       onError={onError}
       projectOptions={projectOptions}
       userOptions={userOptions}
+      leadOptions={leadOptions}
     />
   );
 }
