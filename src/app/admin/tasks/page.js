@@ -1,21 +1,16 @@
 import { Suspense } from "react";
-import AdminTasksView from "@/components/admin/AdminTasksView";
+import TasksWorkspace from "@/components/tasks/TasksWorkspace";
+import PageLoader from "@/components/common/PageLoader";
 
 export const metadata = {
-  title: "Tasks Management | RealtyCRM Enterprise",
-  description: "Manage client follow-ups, scheduled calls, site visits, and team tasks.",
+  title: "Tasks, Site Visits & Calendar | CRM Software",
+  description: "Manage sales tasks, site visits, and team calendar schedules.",
 };
 
 export default function AdminTasksPage() {
   return (
-    <Suspense
-      fallback={
-        <div className="bg-white rounded-2xl p-12 text-center text-sm font-semibold text-slate-400">
-          Loading Tasks...
-        </div>
-      }
-    >
-      <AdminTasksView />
+    <Suspense fallback={<PageLoader text="Loading Task Workspace..." />}>
+      <TasksWorkspace defaultTab="tasks" />
     </Suspense>
   );
 }

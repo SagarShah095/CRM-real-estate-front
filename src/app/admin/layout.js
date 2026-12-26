@@ -1,8 +1,9 @@
 import AdminLayout from "@/components/admin/AdminLayout";
 
 export const metadata = {
-  title: "Admin Portal | RealtyCRM Enterprise",
-  description: "Enterprise administration dashboard, team management, and CRM portal.",
+  title: "CRM Software | Modern Real Estate CRM",
+  description:
+    "CRM Software workspace — Dashboard, Tasks, CRM, Channel Partners, Bookings, Campaigns, Accounts, Reports & Support.",
 };
 
 export default function Layout({ children }) {

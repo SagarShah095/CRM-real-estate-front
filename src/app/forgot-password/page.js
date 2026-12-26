@@ -1,15 +1,15 @@
+import AuthPosterShell from "@/components/auth/AuthPosterShell";
 import ForgotPasswordPage from "@/components/auth/ForgotPasswordPage";
 
 export const metadata = {
-  title: "Forgot Password | Shiv Pooja Residency CRM",
-  description:
-    "Request a password reset link or security code for your CRM account.",
+  title: "Forgot Password | CRM Software",
+  description: "Recover access to your CRM Software account.",
 };
 
 export default function Page() {
   return (
-    <main className="min-h-screen w-full bg-brand-surface flex flex-col justify-center py-8 relative">
+    <AuthPosterShell>
       <ForgotPasswordPage />
-    </main>
+    </AuthPosterShell>
   );
 }

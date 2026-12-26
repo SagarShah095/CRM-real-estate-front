@@ -1,19 +1,18 @@
 import { Suspense } from "react";
+import AuthPosterShell from "@/components/auth/AuthPosterShell";
 import ResetPasswordPage from "@/components/auth/ResetPasswordPage";
 
 export const metadata = {
-  title: "Reset Password | Shiv Pooja Residency CRM",
-  description: "Reset your Shiv Pooja Residency CRM password securely.",
+  title: "Reset Password | CRM Software",
+  description: "Reset your CRM Software password.",
 };
 
 export default function Page() {
   return (
-    <main className="min-h-screen w-full bg-brand-surface flex flex-col justify-center py-8 relative">
-      <Suspense fallback={<div className="text-center text-sm text-gray-500 py-10">Loading password reset form...</div>}>
+    <AuthPosterShell>
+      <Suspense fallback={<div className="text-sm text-slate-500 text-center py-8">Loading...</div>}>
         <ResetPasswordPage />
       </Suspense>
-    </main>
+    </AuthPosterShell>
   );
 }
-
-

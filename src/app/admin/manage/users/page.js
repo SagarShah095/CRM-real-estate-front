@@ -1,21 +1,10 @@
-import { Suspense } from "react";
-import AdminUsersView from "@/components/admin/AdminUsersView";
+import UsersView from "@/components/manage/UsersView";
 
 export const metadata = {
-  title: "Users & Teams | RealtyCRM Enterprise",
-  description: "Manage system users, designations, sales teams, and agent credentials.",
+  title: "Users & Teams | CRM Software",
+  description: "Manage CRM users, roles, and sales teams.",
 };
 
 export default function AdminUsersPage() {
-  return (
-    <Suspense
-      fallback={
-        <div className="bg-white rounded-2xl p-12 text-center text-sm font-semibold text-slate-400">
-          Loading Users & Teams...
-        </div>
-      }
-    >
-      <AdminUsersView />
-    </Suspense>
-  );
+  return <UsersView />;
 }
